@@ -29,8 +29,8 @@
     --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
 
-    /* Paleta Rojo Terracota / Carmesí (decisión 90). Los nombres «añil» y «rosa» se conservaron para no tocar
-       cada pantalla: «anil-*» son grises cálidos y «rosa-*» es el acento carmesí. */
+    /* Paleta roja (decisión 90): acento rojo carmín vivo #e4002b con grises cálidos. Los nombres «añil» y «rosa» se
+       conservaron para no tocar cada pantalla: «anil-*» son grises cálidos y «rosa-*» es el acento rojo. */
     --color-anil-50: #f3efea;
     --color-anil-100: #e6e1dd;
     --color-anil-200: #d9d2cd;
@@ -43,14 +43,14 @@
     --color-anil-900: #1f1a1a;
     --color-anil-950: #141212;
 
-    --color-rosa-50: #fbecee;
-    --color-rosa-100: #f6d3d7;
-    --color-rosa-200: #eda8b0;
-    --color-rosa-300: #e07482;
-    --color-rosa-400: #d4475a;
-    --color-rosa-500: #c81e32;
-    --color-rosa-600: #9b1424;
-    --color-rosa-700: #7a0f1c;
+    --color-rosa-50: #fdebee;
+    --color-rosa-100: #fbd0d7;
+    --color-rosa-200: #f6a3b1;
+    --color-rosa-300: #ee6b81;
+    --color-rosa-400: #e83a57;
+    --color-rosa-500: #e4002b;
+    --color-rosa-600: #c00024;
+    --color-rosa-700: #9c001d;
 
     --color-papel: #faf8f6;
     --color-tinta: #1f1a1a;
@@ -120,7 +120,7 @@
         --color-fuerte: #3a3333;
         --color-ok: #6cc07a;
         --color-peligro: #ff8a7a;
-        --color-sobre-acento: #141212;
+        --color-sobre-acento: #ffffff;
 
         --color-anil-50: #2b2525;
         --color-anil-100: #362f2f;
@@ -133,15 +133,16 @@
         --color-anil-800: #e2dcda;
         --color-anil-900: #f5f2f0;
 
-        /* Coral: más claro que el carmesí para que no vibre sobre el fondo oscuro. 600/700 se usan también como texto. */
-        --color-rosa-50: rgb(255 90 110 / 0.14);
-        --color-rosa-100: rgb(255 90 110 / 0.22);
-        --color-rosa-200: rgb(255 90 110 / 0.35);
-        --color-rosa-300: #ff9aa6;
-        --color-rosa-400: #ff7385;
-        --color-rosa-500: #ff5a6e;
-        --color-rosa-600: #ff334b;
-        --color-rosa-700: #ff7385;
+        /* El mismo rojo en botones (texto blanco, 4.9:1). Como texto sobre el fondo oscuro no se leería (3.4:1):
+           los textos rojos usan 400 (#ff5a72, 5.5:1), ver «texto rosa» más abajo. */
+        --color-rosa-50: rgb(228 0 43 / 0.16);
+        --color-rosa-100: rgb(228 0 43 / 0.24);
+        --color-rosa-200: rgb(228 0 43 / 0.38);
+        --color-rosa-300: #ff8a9c;
+        --color-rosa-400: #ff5a72;
+        --color-rosa-500: #e4002b;
+        --color-rosa-600: #c00024;
+        --color-rosa-700: #9c001d;
 
         --color-red-50: rgb(248 113 113 / 0.12);
         --color-red-200: rgb(248 113 113 / 0.35);
@@ -178,14 +179,14 @@
         --color-anil-800: #352f2f;
         --color-anil-900: #1f1a1a;
 
-        --color-rosa-50: #fbecee;
-        --color-rosa-100: #f6d3d7;
-        --color-rosa-200: #eda8b0;
-        --color-rosa-300: #e07482;
-        --color-rosa-400: #d4475a;
-        --color-rosa-500: #c81e32;
-        --color-rosa-600: #9b1424;
-        --color-rosa-700: #7a0f1c;
+        --color-rosa-50: #fdebee;
+        --color-rosa-100: #fbd0d7;
+        --color-rosa-200: #f6a3b1;
+        --color-rosa-300: #ee6b81;
+        --color-rosa-400: #e83a57;
+        --color-rosa-500: #e4002b;
+        --color-rosa-600: #c00024;
+        --color-rosa-700: #9c001d;
 
         --color-red-50: oklch(97.1% 0.013 17.38);
         --color-red-200: oklch(88.5% 0.062 18.334);
@@ -214,10 +215,6 @@
     .dark select option:checked {
         background-color: var(--color-rosa-500);
         color: var(--color-sobre-acento);
-    }
-
-    .dark .zona-tema {
-        --color-sobre-acento: #141212;
     }
 
     .dark .zona-clara {
@@ -293,9 +290,9 @@
 .dark .ticket:not(.zona-clara) { background: var(--color-superficie); }
 .dark .zona-clara { background-color: #fff; }
 
-/* En oscuro el texto rosa usa el mismo rosa mexicano del botón (los tonos 600/700 no se leerían sobre fondo oscuro). */
-.dark .text-rosa-500, .dark .text-rosa-600, .dark .text-rosa-700 { color: var(--color-rosa-500); }
-.dark .hover\:text-rosa-600:hover { color: var(--color-rosa-400); }
+/* En oscuro el texto rojo usa el tono claro (400): el rojo del botón y los tonos 600/700 no se leerían sobre fondo oscuro. */
+.dark .text-rosa-500, .dark .text-rosa-600, .dark .text-rosa-700 { color: var(--color-rosa-400); }
+.dark .hover\:text-rosa-600:hover { color: var(--color-rosa-300); }
 .dark .zona-clara .text-rosa-500, .dark .zona-clara .text-rosa-600, .dark .zona-clara .text-rosa-700 { color: revert-layer; }
 
 /* El ticket sale de la ranura de la impresora */
@@ -363,9 +360,9 @@
 }
 
 /*
- * Texto sobre el acento (decisión 90): en modo oscuro el acento es coral y el blanco encima no se lee (3:1),
- * así que todo lo que tiene fondo de acento toma `--color-sobre-acento` (blanco en claro, casi negro en oscuro).
- * Va fuera de @layer para ganarle a `text-white`; los hijos con su propio color (atajos tipo F8) heredan con `currentColor`.
+ * Texto sobre el acento (decisión 90): todo lo que tiene fondo de acento toma `--color-sobre-acento`. Con el rojo
+ * carmín es blanco en los dos modos; se deja el token por si el acento vuelve a ser un tono claro en oscuro.
+ * Va fuera de @layer para ganarle a `text-white`.
  */
 .dark :is(.bg-rosa-400, .bg-rosa-500, .bg-rosa-600, .bg-rosa-700),
 .dark :is(.bg-rosa-400, .bg-rosa-500, .bg-rosa-600, .bg-rosa-700) .text-white {

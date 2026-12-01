@@ -4,7 +4,7 @@
  * Aquí vive solo el interruptor: la clase `dark` va en <html> y los colores salen de resources/css/app.css.
  */
 const CLAVE = 'tema';
-const COLOR_BARRA = { claro: '#ffffff', oscuro: '#211d1d' };
+const COLOR_BARRA = { claro: '#7a0c1e', oscuro: '#2a0d13' };
 
 function guardado() {
     try {

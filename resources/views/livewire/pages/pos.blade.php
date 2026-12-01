@@ -401,7 +401,7 @@ new #[Layout('layouts.pos')] class extends Component
         </div>
     @else
         {{-- Barra superior --}}
-        <header class="flex h-14 shrink-0 items-center gap-2 border-b border-anil-100 bg-white px-2 text-tinta sm:gap-3 sm:px-4">
+        <header class="zona-vino flex h-14 shrink-0 items-center gap-2 border-b border-anil-100 bg-white px-2 text-tinta sm:gap-3 sm:px-4">
             <a href="{{ route('dashboard') }}" wire:navigate class="grid size-11 shrink-0 place-items-center rounded-lg text-anil-600 hover:bg-anil-50" aria-label="Salir de la caja" title="Salir de la caja">
                 <x-phosphor-arrow-left-bold class="size-5" />
             </a>

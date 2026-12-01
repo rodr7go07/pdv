@@ -9,7 +9,7 @@
         if (tema ? tema === 'oscuro' : window.matchMedia('(prefers-color-scheme: dark)').matches) {
             document.documentElement.classList.add('dark');
             var barra = document.querySelector('meta[name="theme-color"]');
-            if (barra) barra.setAttribute('content', '#211d1d');
+            if (barra) barra.setAttribute('content', '#2a0d13');
         }
     } catch (e) {}
 </script>

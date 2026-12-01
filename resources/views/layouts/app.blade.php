@@ -16,7 +16,7 @@
         @include('layouts.partials.tema-inicial')
 
         {{-- Barra lateral (PC y tablet horizontal) --}}
-        <aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-anil-100 bg-white text-anil-800 lg:flex">
+        <aside class="zona-vino fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-anil-100 bg-white text-anil-800 lg:flex">
             <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center gap-3 px-6 pb-5 pt-7">
                 @if ($tienda->logoUrl())
                     <img src="{{ $tienda->logoUrl() }}" alt="" class="size-10 rounded-lg border border-anil-100 bg-white object-contain p-1">
@@ -83,7 +83,7 @@
         </aside>
 
         {{-- Barra superior (teléfono y tablet vertical) --}}
-        <header class="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-anil-100 bg-white px-4 pt-[env(safe-area-inset-top)] lg:hidden">
+        <header class="zona-vino sticky top-0 z-30 flex h-14 items-center justify-between border-b border-anil-100 bg-white px-4 pt-[env(safe-area-inset-top)] lg:hidden">
             <a href="{{ route('dashboard') }}" wire:navigate class="flex min-h-11 min-w-0 items-center gap-2.5">
                 @if ($tienda->logoUrl())
                     <img src="{{ $tienda->logoUrl() }}" alt="" class="size-8 rounded-md border border-anil-100 bg-white object-contain p-0.5">

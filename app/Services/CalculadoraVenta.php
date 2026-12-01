@@ -10,7 +10,7 @@ use Brick\Math\RoundingMode;
  * Cálculo de los importes de una venta (sin tocar la base de datos).
  *
  * Los precios llevan impuestos incluidos. Para cada partida:
- *   bruto      = precio × cantidad
+ *   bruto      = precio × cantidad   (o el `importe` que pidió el cliente en un artículo a granel, decisión 92)
  *   descuento  = descuento propio + parte proporcional del descuento general
  *   total      = bruto − descuento
  *   subtotal   = total ÷ (1 + tasa)         impuestos = total − subtotal
@@ -20,7 +20,7 @@ use Brick\Math\RoundingMode;
 final class CalculadoraVenta
 {
     /**
-     * @param  list<array{precio: string, cantidad: string, tasa: string, impuestos: list<array{nombre: string, tasa: string}>, descuento_tipo?: ?string, descuento_valor?: ?string}>  $lineas
+     * @param  list<array{precio: string, cantidad: string, tasa: string, impuestos: list<array{nombre: string, tasa: string}>, descuento_tipo?: ?string, descuento_valor?: ?string, importe?: ?string}>  $lineas
      * @param  array{tipo?: ?string, valor?: ?string}  $descuentoGlobal  tipo: 'pct' o 'monto'
      * @return array{lineas: list<array<string, mixed>>, subtotal: string, descuento: string, impuestos: string, total: string}
      */
@@ -30,7 +30,10 @@ final class CalculadoraVenta
         $sumaTotales = self::cero();
 
         foreach ($lineas as $i => $l) {
-            $bruto = self::dinero(BigDecimal::of($l['precio'])->multipliedBy($l['cantidad']));
+            // El importe escrito ya viene validado contra el peso (RegistrarVenta): se cobra tal cual.
+            $bruto = isset($l['importe']) && $l['importe'] !== null
+                ? self::dinero(BigDecimal::of($l['importe']))
+                : self::dinero(BigDecimal::of($l['precio'])->multipliedBy($l['cantidad']));
             $descuento = self::descuentoPropio($bruto, $l['descuento_tipo'] ?? null, $l['descuento_valor'] ?? null);
 
             $calculadas[$i] = ['bruto' => $bruto, 'descuento_propio' => $descuento, 'total_previo' => $bruto->minus($descuento)];

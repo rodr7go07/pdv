@@ -57,7 +57,8 @@ export function registrarPos(Alpine) {
         descLinea: { indice: -1, tipo: 'pct', valor: '' },
         // Ventana de granel (decisión 89): el precio es el de la lista (fijo); el peso calcula el importe o el importe calcula el peso.
         // indice -1 = artículo nuevo; si no, el renglón que se está corrigiendo.
-        peso: { articulo: null, indice: -1, valor: '', importe: '' },
+        // porImporte: el último dato escrito fue lo que paga el cliente → se cobra exactamente eso (decisión 92).
+        peso: { articulo: null, indice: -1, valor: '', importe: '', porImporte: false },
         pesoError: '',
         pesoLeyendo: false,
         alta: { clave: '', descripcion: '', precio: '', departamento_id: '', unidad_medida_id: '', iva_id: '', error: '', guardando: false },
@@ -332,7 +333,19 @@ export function registrarPos(Alpine) {
             return aCentavos(l.precios[lista - 1] ?? l.precios[0]);
         },
         brutoLinea(l) {
-            return mitadArriba(this.precioCents(l) * aMilesimas(l.cantidad), 1000);
+            const porPeso = mitadArriba(this.precioCents(l) * aMilesimas(l.cantidad), 1000);
+            return this.importeFijoValido(l, porPeso) ? aCentavos(l.importeFijo) : porPeso;
+        },
+        /**
+         * «Dame $20 de queso»: el renglón cobra lo que pidió el cliente si no es menos de lo que vale el peso ni más de
+         * un gramo arriba (la misma regla del servidor). Si cambió el precio o la lista, vuelve a cobrarse por peso.
+         */
+        importeFijoValido(l, porPeso = null) {
+            if (!l.importeFijo) return false;
+            const precio = this.precioCents(l);
+            porPeso ??= mitadArriba(precio * aMilesimas(l.cantidad), 1000);
+            const diferencia = aCentavos(l.importeFijo) - porPeso;
+            return diferencia >= 0 && diferencia <= Math.max(Math.ceil(precio * 0.001), 1);
         },
         descuentoLinea(l) {
             const bruto = this.brutoLinea(l);
@@ -662,9 +675,10 @@ export function registrarPos(Alpine) {
         /** Abre la ventana de granel para agregar (indice -1) o para corregir el renglón indice. */
         abrirPeso(articulo, indice) {
             const l = indice >= 0 ? this.lineas[indice] : null;
-            this.peso = { articulo, indice, valor: l ? limpiarNumero(l.cantidad) : '', importe: '' };
+            this.peso = { articulo, indice, valor: l ? limpiarNumero(l.cantidad) : '', importe: '', porImporte: false };
             this.pesoError = '';
-            if (l) this.pesoCambio();
+            if (l && this.importeFijoValido(l)) this.peso = { ...this.peso, importe: l.importeFijo, porImporte: true };
+            else if (l) this.pesoCambio();
             this.modal = 'peso';
         },
 
@@ -680,36 +694,44 @@ export function registrarPos(Alpine) {
             return this.precioListaCents(this.peso.articulo);
         },
 
-        /** Lo que se cobrará con el peso escrito (centavos), igual que el servidor. */
+        /** Lo que se cobrará (centavos), igual que el servidor: lo que paga el cliente si eso fue lo escrito, o peso × precio. */
         get pesoCobro() {
             const mil = aMilesimas(this.peso.valor);
+            if (this.peso.porImporte && aCentavos(this.peso.importe) > 0 && mil > 0) return aCentavos(this.peso.importe);
             return this.pesoPrecio > 0 && mil > 0 ? mitadArriba(this.pesoPrecio * mil, 1000) : 0;
         },
 
         // Peso escrito o leído de la báscula: se calcula el importe.
         pesoCambio() {
             this.pesoError = '';
+            this.peso.porImporte = false;
             this.peso.importe = this.pesoCobro > 0 ? (this.pesoCobro / 100).toFixed(2) : '';
         },
 
         // Importe escrito («dame $50»): se calcula el peso, en gramos.
         importePesoCambio() {
             this.pesoError = '';
+            this.peso.porImporte = true;
             const precio = this.pesoPrecio;
             const importe = aCentavos(this.peso.importe);
-            this.peso.valor = precio > 0 && importe > 0 ? limpiarNumero(Math.round((importe * 1000) / precio) / 1000) : '';
+            // Hacia abajo: con lo que paga nunca se lleva más de lo que pagó (y el servidor no acepta cobrar de menos).
+            const gramos = precio > 0 && importe > 0 ? Math.floor((importe * 1000) / precio + 1e-9) : 0;
+            this.peso.valor = gramos > 0 ? limpiarNumero(gramos / 1000) : '';
         },
 
         confirmarPeso() {
             const v = parseFloat(this.peso.valor);
             if (!(v > 0)) { this.pesoError = 'Escribe el peso o cuánto va a pagar el cliente.'; return; }
 
+            let l;
             if (this.peso.indice >= 0) {
-                const l = this.lineas[this.peso.indice];
+                l = this.lineas[this.peso.indice];
                 if (l) l.cantidad = limpiarNumero(v);
             } else {
                 this.agregar(this.peso.articulo, v);
+                l = this.lineas[this.sel];
             }
+            if (l) l.importeFijo = this.peso.porImporte && aCentavos(this.peso.importe) > 0 ? (aCentavos(this.peso.importe) / 100).toFixed(2) : '';
 
             this.modal = null;
             this.enfocar();
@@ -722,6 +744,7 @@ export function registrarPos(Alpine) {
             const nueva = Math.max(parseFloat(l.cantidad || 0) + delta * paso, 0);
             if (nueva <= 0) { this.quitar(i); return; }
             l.cantidad = limpiarNumero(nueva);
+            l.importeFijo = '';
         },
 
         fijarCantidad(i, valor) {
@@ -730,6 +753,7 @@ export function registrarPos(Alpine) {
             if (!(v > 0)) { l.cantidad = limpiarNumero(l.cantidad) || '1'; return; }
             if (!l.decimales) v = Math.round(v) || 1;
             l.cantidad = limpiarNumero(v);
+            l.importeFijo = '';
         },
 
         quitar(i) {
@@ -946,6 +970,7 @@ export function registrarPos(Alpine) {
                 cantidad: String(l.cantidad),
                 descuento_tipo: l.descTipo || null,
                 descuento_valor: l.descTipo ? String(l.descValor) : null,
+                importe: this.importeFijoValido(l) ? l.importeFijo : null,
             }));
         },
 

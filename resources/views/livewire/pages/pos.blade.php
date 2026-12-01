@@ -241,6 +241,7 @@ new #[Layout('layouts.pos')] class extends Component
             'cantidad' => (string) ($l['cantidad'] ?? '1'),
             'descTipo' => in_array($l['descTipo'] ?? '', ['pct', 'monto'], true) ? $l['descTipo'] : '',
             'descValor' => is_numeric($l['descValor'] ?? null) ? (string) $l['descValor'] : '',
+            'importeFijo' => is_numeric($l['importeFijo'] ?? null) ? (string) $l['importeFijo'] : '',
         ])->filter(fn ($l) => $l['id'] > 0 && is_numeric($l['cantidad']) && (float) $l['cantidad'] > 0)->values()->all();
 
         if ($limpias === []) {
@@ -339,6 +340,7 @@ new #[Layout('layouts.pos')] class extends Component
             'cantidad' => (string) ($l['cantidad'] ?? ''),
             'descuento_tipo' => $l['descuento_tipo'] ?? null,
             'descuento_valor' => $l['descuento_valor'] ?? null,
+            'importe' => isset($l['importe']) && is_numeric($l['importe']) ? (string) $l['importe'] : null,
         ])->values()->all();
     }
 

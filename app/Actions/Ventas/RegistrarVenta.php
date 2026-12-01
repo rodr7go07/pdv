@@ -208,11 +208,14 @@ class RegistrarVenta
     {
         $entrada = [];
 
-        foreach ($lineas as $l) {
+        foreach ($lineas as $i => $l) {
             $a = $articulos[(int) $l['articulo_id']];
+            $precio = $this->precio($a, $lista);
+            $cantidad = BigDecimal::of(trim((string) $l['cantidad']))->toScale(3, RoundingMode::HalfUp);
             $entrada[] = [
-                'precio' => $this->precio($a, $lista),
-                'cantidad' => (string) BigDecimal::of(trim((string) $l['cantidad']))->toScale(3, RoundingMode::HalfUp),
+                'precio' => $precio,
+                'cantidad' => (string) $cantidad,
+                'importe' => $this->importePedido($a, $precio, $cantidad, $l['importe'] ?? null, $i),
                 'tasa' => $a->tasaImpuestos(),
                 'impuestos' => $a->impuestos->map(fn (Impuesto $i) => ['nombre' => $i->nombre, 'tasa' => $i->tasaAplicable()])->all(),
                 'descuento_tipo' => $l['descuento_tipo'] ?? null,
@@ -221,6 +224,35 @@ class RegistrarVenta
         }
 
         return $entrada;
+    }
+
+    /**
+     * «Dame $20 de queso» (decisión 92): el peso se guarda en gramos, así que precio × peso casi nunca da el importe
+     * exacto ($20 de queso de $172 = 116 g = $19.95). La pantalla calcula el peso hacia abajo y se cobra lo que pidió
+     * el cliente, solo en artículos que se venden con decimales, y nunca menos de lo que vale ese peso ni más de un
+     * gramo arriba: así no sirve para cobrar de menos (eso es un descuento y pide permiso).
+     */
+    private function importePedido(Articulo $a, string $precio, BigDecimal $cantidad, mixed $importe, int $i): ?string
+    {
+        if ($importe === null || $importe === '') {
+            return null;
+        }
+
+        if (! $a->unidad->permite_decimales) {
+            throw ValidationException::withMessages(["lineas.$i.importe" => "«{$a->descripcion}» se cobra por pieza, no por importe."]);
+        }
+
+        $pedido = BigDecimal::of((string) $importe)->toScale(2, RoundingMode::HalfUp);
+        $porPeso = BigDecimal::of($precio)->multipliedBy($cantidad)->toScale(2, RoundingMode::HalfUp);
+        $unGramo = BigDecimal::max(BigDecimal::of($precio)->multipliedBy('0.001')->toScale(2, RoundingMode::Up), BigDecimal::of('0.01'));
+        $diferencia = $pedido->minus($porPeso);
+
+        if ($diferencia->isNegative() || $diferencia->isGreaterThan($unGramo)) {
+            $precioTexto = number_format((float) $precio, 2);
+            throw ValidationException::withMessages(["lineas.$i.importe" => "El importe de «{$a->descripcion}» no corresponde a su peso con el precio actual (\${$precioTexto} por {$a->unidad->abreviatura}). Ábrelo y vuelve a escribir lo que paga el cliente."]);
+        }
+
+        return (string) $pedido;
     }
 
     /** @param  list<array<string, mixed>>  $lineas */
@@ -286,6 +318,7 @@ class RegistrarVenta
                 'lineas.*.cantidad' => ['required', 'numeric', 'gt:0', 'max:999999'],
                 'lineas.*.descuento_tipo' => ['nullable', Rule::in(['pct', 'monto'])],
                 'lineas.*.descuento_valor' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+                'lineas.*.importe' => ['nullable', 'numeric', 'gt:0', 'max:99999999'],
                 'descuento_global.tipo' => ['nullable', Rule::in(['pct', 'monto'])],
                 'descuento_global.valor' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
                 'descuento_global.motivo' => ['nullable', Rule::in([self::MOTIVO_EFECTIVO])],

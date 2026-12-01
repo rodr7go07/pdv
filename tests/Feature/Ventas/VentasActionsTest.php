@@ -68,6 +68,56 @@ function venderTodo(array $lineas, array $pagos, array $global = [], ?User $usua
 
 // ─── Venta ───────────────────────────────────────────────────────────────────
 
+// ─── Importe pedido en granel (decisión 92) ─────────────────────────────────
+
+it('cobra exactamente el importe que pidió el cliente en un artículo a granel', function () {
+    $queso = Articulo::factory()->create(['clave' => 'QUESO', 'departamento_id' => $this->depto->id, 'unidad_medida_id' => $this->kilo->id, 'precio_1' => '172', 'granel' => true]);
+
+    // $20 de queso de $172/kg = 0.116 kg; por peso serían $19.95.
+    $venta = venderTodo([['articulo_id' => $queso->id, 'cantidad' => '0.116', 'importe' => '20']], [pago('efectivo', '20')]);
+
+    $partida = $venta->partidas->first();
+    expect($venta->total)->toBe('20.00')
+        ->and($partida->cantidad)->toBe('0.116')
+        ->and($partida->total)->toBe('20.00')
+        ->and($partida->descuento)->toBe('0.00');
+});
+
+it('sin importe pedido se cobra por peso, como siempre', function () {
+    $queso = Articulo::factory()->create(['clave' => 'QUESO', 'departamento_id' => $this->depto->id, 'unidad_medida_id' => $this->kilo->id, 'precio_1' => '172', 'granel' => true]);
+
+    $venta = venderTodo([['articulo_id' => $queso->id, 'cantidad' => '0.116']], [pago('efectivo', '20')]);
+
+    expect($venta->total)->toBe('19.95');
+});
+
+it('nunca cobra menos de lo que vale el peso ni más de un gramo arriba', function () {
+    $queso = Articulo::factory()->create(['clave' => 'QUESO', 'departamento_id' => $this->depto->id, 'unidad_medida_id' => $this->kilo->id, 'precio_1' => '172', 'granel' => true]);
+
+    // 0.116 kg valen $19.95; un gramo de $172/kg son 18 centavos: se acepta de $19.95 a $20.13.
+    foreach (['19.94', '19.86', '15', '20.14', '0.004'] as $importe) {
+        expect(fn () => venderTodo([['articulo_id' => $queso->id, 'cantidad' => '0.116', 'importe' => $importe]], [pago('efectivo', '25')]))
+            ->toThrow(ValidationException::class, 'no corresponde a su peso con el precio actual ($172.00 por');
+    }
+
+    expect(venderTodo([['articulo_id' => $queso->id, 'cantidad' => '0.116', 'importe' => '19.95']], [pago('efectivo', '20')])->total)->toBe('19.95')
+        ->and(venderTodo([['articulo_id' => $queso->id, 'cantidad' => '0.116', 'importe' => '20.13']], [pago('efectivo', '21')])->total)->toBe('20.13');
+});
+
+it('no acepta importe pedido en artículos por pieza', function () {
+    expect(fn () => venderTodo([['articulo_id' => $this->leche->id, 'cantidad' => '1', 'importe' => '25']], [pago('efectivo', '25')]))
+        ->toThrow(ValidationException::class, 'se cobra por pieza');
+});
+
+it('la devolución de un granel cobrado por importe regresa lo que se cobró', function () {
+    $queso = Articulo::factory()->create(['clave' => 'QUESO', 'departamento_id' => $this->depto->id, 'unidad_medida_id' => $this->kilo->id, 'precio_1' => '172', 'granel' => true]);
+    $venta = venderTodo([['articulo_id' => $queso->id, 'cantidad' => '0.116', 'importe' => '20']], [pago('efectivo', '20')]);
+
+    $devolucion = app(RegistrarDevolucion::class)($venta, [['partida_id' => $venta->partidas->first()->id, 'cantidad' => '0.116']], 'No le gustó', $this->encargado);
+
+    expect($devolucion->total)->toBe('20.00');
+});
+
 it('registra una venta completa con partidas, pago, folio e inventario', function () {
     $venta = venderTodo([['articulo_id' => $this->leche->id, 'cantidad' => '2']], [pago('efectivo', '100')]);
 

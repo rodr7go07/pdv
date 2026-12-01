@@ -29,36 +29,41 @@
     --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
 
-    --color-anil-50: #f6f5f7;
-    --color-anil-100: #eceaee;
-    --color-anil-200: #dedbe1;
-    --color-anil-300: #c5c0c9;
-    --color-anil-400: #9f99a5;
-    --color-anil-500: #7a7380;
-    --color-anil-600: #5e5764;
-    --color-anil-700: #47414c;
-    --color-anil-800: #322d36;
-    --color-anil-900: #1d1a1f;
-    --color-anil-950: #121014;
+    /* Paleta Rojo Terracota / Carmesí (decisión 90). Los nombres «añil» y «rosa» se conservaron para no tocar
+       cada pantalla: «anil-*» son grises cálidos y «rosa-*» es el acento carmesí. */
+    --color-anil-50: #f3efea;
+    --color-anil-100: #e6e1dd;
+    --color-anil-200: #d9d2cd;
+    --color-anil-300: #bfb6b1;
+    --color-anil-400: #9a908c;
+    --color-anil-500: #7c7372;
+    --color-anil-600: #6e6565;
+    --color-anil-700: #4f4747;
+    --color-anil-800: #352f2f;
+    --color-anil-900: #1f1a1a;
+    --color-anil-950: #141212;
 
-    --color-rosa-50: #fff0f7;
-    --color-rosa-100: #ffd9ec;
-    --color-rosa-200: #fbb3d6;
-    --color-rosa-300: #f77ebb;
-    --color-rosa-400: #f2429b;
-    --color-rosa-500: #e4007c;
-    --color-rosa-600: #c40069;
-    --color-rosa-700: #9c0054;
+    --color-rosa-50: #fbecee;
+    --color-rosa-100: #f6d3d7;
+    --color-rosa-200: #eda8b0;
+    --color-rosa-300: #e07482;
+    --color-rosa-400: #d4475a;
+    --color-rosa-500: #c81e32;
+    --color-rosa-600: #9b1424;
+    --color-rosa-700: #7a0f1c;
 
-    --color-papel: #f6f5f7;
-    --color-tinta: #1d1a1f;
+    --color-papel: #faf8f6;
+    --color-tinta: #1f1a1a;
     --color-etiqueta: #e3b34c; /* mostaza suave para avisos (antes amarillo puro) */
     --color-ok: #2f7a3a;
-    --color-peligro: #d02847;
+    /* Errores y acciones destructivas: un rojo ladrillo distinto del acento; además van con contorno o ícono. */
+    --color-peligro: #b42318;
 
     /* Tarjetas, campos y ventanas (blanco en claro) y botones/tarjetas «fuertes» (casi negro en claro). Cambian en modo oscuro. */
     --color-superficie: #ffffff;
-    --color-fuerte: #1d1a1f;
+    --color-fuerte: #1f1a1a;
+    /* Texto sobre el acento: blanco en claro; oscuro en modo oscuro (el blanco sobre coral no se lee). */
+    --color-sobre-acento: #ffffff;
 
     /* Esquinas más rectas: cada tamaño de Tailwind baja un escalón (decisión 78). */
     --radius-md: 0.25rem;
@@ -66,7 +71,7 @@
     --radius-xl: 0.5rem;
     --radius-2xl: 0.625rem;
     --radius-ticket: 0.5rem;
-    --shadow-ticket: 0 1px 0 rgb(29 26 31 / 0.04), 0 10px 30px -12px rgb(29 26 31 / 0.18);
+    --shadow-ticket: 0 1px 0 rgb(31 26 26 / 0.04), 0 10px 30px -12px rgb(31 26 26 / 0.18);
 }
 
 @layer base {
@@ -109,27 +114,34 @@
     .dark, .dark .zona-tema {
         color-scheme: dark;
 
-        --color-papel: #141216;
-        --color-tinta: #f1eff3;
-        --color-superficie: #1c1a1f;
-        --color-fuerte: #3a3640;
+        --color-papel: #141212;
+        --color-tinta: #f5f2f0;
+        --color-superficie: #211d1d;
+        --color-fuerte: #3a3333;
         --color-ok: #6cc07a;
-        --color-peligro: #ff6b81;
+        --color-peligro: #ff8a7a;
+        --color-sobre-acento: #141212;
 
-        --color-anil-50: #242127;
-        --color-anil-100: #2c2930;
-        --color-anil-200: #3a363e;
-        --color-anil-300: #5b5661;
-        --color-anil-400: #7b7581;
-        --color-anil-500: #9b95a1;
-        --color-anil-600: #aaa4b0;
-        --color-anil-700: #c9c4cd;
-        --color-anil-800: #ddd9e0;
-        --color-anil-900: #f1eff3;
+        --color-anil-50: #2b2525;
+        --color-anil-100: #362f2f;
+        --color-anil-200: #433b3b;
+        --color-anil-300: #5e5555;
+        --color-anil-400: #7d7474;
+        --color-anil-500: #a39a9a;
+        --color-anil-600: #b3abab;
+        --color-anil-700: #cfc8c6;
+        --color-anil-800: #e2dcda;
+        --color-anil-900: #f5f2f0;
 
-        --color-rosa-50: rgb(228 0 124 / 0.14);
-        --color-rosa-100: rgb(228 0 124 / 0.22);
-        --color-rosa-200: rgb(228 0 124 / 0.35);
+        /* Coral: más claro que el carmesí para que no vibre sobre el fondo oscuro. 600/700 se usan también como texto. */
+        --color-rosa-50: rgb(255 90 110 / 0.14);
+        --color-rosa-100: rgb(255 90 110 / 0.22);
+        --color-rosa-200: rgb(255 90 110 / 0.35);
+        --color-rosa-300: #ff9aa6;
+        --color-rosa-400: #ff7385;
+        --color-rosa-500: #ff5a6e;
+        --color-rosa-600: #ff334b;
+        --color-rosa-700: #ff7385;
 
         --color-red-50: rgb(248 113 113 / 0.12);
         --color-red-200: rgb(248 113 113 / 0.35);
@@ -152,23 +164,28 @@
 
     .dark .zona-fija, .dark .zona-clara {
         --color-ok: #0e8f63;
-        --color-peligro: #d02847;
+        --color-peligro: #b42318;
+        --color-sobre-acento: #ffffff;
 
-        --color-anil-50: #f6f5f7;
-        --color-anil-100: #eceaee;
-        --color-anil-200: #dedbe1;
-        --color-anil-300: #c5c0c9;
-        --color-anil-400: #9f99a5;
-        --color-anil-500: #7a7380;
-        --color-anil-600: #5e5764;
-        --color-anil-700: #47414c;
-        --color-anil-800: #322d36;
-        --color-anil-900: #1d1a1f;
+        --color-anil-50: #f3efea;
+        --color-anil-100: #e6e1dd;
+        --color-anil-200: #d9d2cd;
+        --color-anil-300: #bfb6b1;
+        --color-anil-400: #9a908c;
+        --color-anil-500: #7c7372;
+        --color-anil-600: #6e6565;
+        --color-anil-700: #4f4747;
+        --color-anil-800: #352f2f;
+        --color-anil-900: #1f1a1a;
 
-        --color-rosa-400: #f2429b;
-        --color-rosa-50: #fff0f7;
-        --color-rosa-100: #ffd9ec;
-        --color-rosa-200: #fbb3d6;
+        --color-rosa-50: #fbecee;
+        --color-rosa-100: #f6d3d7;
+        --color-rosa-200: #eda8b0;
+        --color-rosa-300: #e07482;
+        --color-rosa-400: #d4475a;
+        --color-rosa-500: #c81e32;
+        --color-rosa-600: #9b1424;
+        --color-rosa-700: #7a0f1c;
 
         --color-red-50: oklch(97.1% 0.013 17.38);
         --color-red-200: oklch(88.5% 0.062 18.334);
@@ -189,22 +206,26 @@
         --color-amber-950: oklch(27.9% 0.077 45.635);
     }
 
-    /* Listas desplegables nativas en oscuro: la opción elegida en rosa (el azul claro del sistema no se leía). */
+    /* Listas desplegables nativas en oscuro: la opción elegida en el acento (el azul claro del sistema no se leía). */
     .dark select option {
         background-color: var(--color-superficie);
         color: var(--color-tinta);
     }
     .dark select option:checked {
-        background-color: var(--color-rosa-600);
-        color: #fff;
+        background-color: var(--color-rosa-500);
+        color: var(--color-sobre-acento);
+    }
+
+    .dark .zona-tema {
+        --color-sobre-acento: #141212;
     }
 
     .dark .zona-clara {
         color-scheme: light;
-        --color-papel: #f6f5f7;
-        --color-tinta: #1d1a1f;
+        --color-papel: #faf8f6;
+        --color-tinta: #1f1a1a;
         --color-superficie: #ffffff;
-        --color-fuerte: #1d1a1f;
+        --color-fuerte: #1f1a1a;
     }
 
     /* Campos sin clase de fondo (selectores, montos, casillas): el plugin de formularios los pinta de blanco. */
@@ -219,13 +240,13 @@
 
     .dark .zona-clara :is(input, select, textarea) {
         background-color: #fff;
-        color: #1d1a1f;
+        color: #1f1a1a;
     }
 
     /* Las zonas oscuras fijas quedan un poco más oscuras que la página para distinguirse de ella. */
     .dark .zona-fija {
-        --color-anil-900: #0f0d11;
-        --color-anil-800: #2a272e;
+        --color-anil-900: #100d0d;
+        --color-anil-800: #2b2525;
     }
 }
 
@@ -339,4 +360,14 @@
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
+}
+
+/*
+ * Texto sobre el acento (decisión 90): en modo oscuro el acento es coral y el blanco encima no se lee (3:1),
+ * así que todo lo que tiene fondo de acento toma `--color-sobre-acento` (blanco en claro, casi negro en oscuro).
+ * Va fuera de @layer para ganarle a `text-white`; los hijos con su propio color (atajos tipo F8) heredan con `currentColor`.
+ */
+.dark :is(.bg-rosa-400, .bg-rosa-500, .bg-rosa-600, .bg-rosa-700),
+.dark :is(.bg-rosa-400, .bg-rosa-500, .bg-rosa-600, .bg-rosa-700) .text-white {
+    color: var(--color-sobre-acento);
 }

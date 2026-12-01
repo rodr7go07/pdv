@@ -37,7 +37,8 @@
     @foreach ($venta->partidas as $p)
         <tr><td colspan="2" class="negrita">{{ $p->descripcion }}</td></tr>
         <tr>
-            <td>{{ $cant($p->cantidad) }} {{ $p->unidad }} x {{ $dinero($p->precio_unitario) }}</td>
+            {{-- Solo lo que se llevó y cuánto pagó: el precio unitario no va en el ticket (decisión 93). --}}
+            <td>{{ $cant($p->cantidad) }} {{ $p->unidad }}</td>
             <td class="der">{{ $dinero((string) \Brick\Math\BigDecimal::of((string) $p->total)->plus((string) $p->descuento)) }}</td>
         </tr>
         @if ((float) $p->descuento > 0)

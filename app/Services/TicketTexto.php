@@ -44,7 +44,8 @@ final class TicketTexto
         foreach ($venta->partidas as $p) {
             $l[] = $p->descripcion;
             $bruto = BigDecimal::of((string) $p->total)->plus((string) $p->descuento);
-            $l[] = self::par($ancho, '  '.Numero::cantidad($p->cantidad).' '.$p->unidad.' x '.$dinero($p->precio_unitario), $dinero((string) $bruto));
+            // Solo lo que se llevó y cuánto pagó: el precio unitario no va en el ticket (decisión 93).
+            $l[] = self::par($ancho, '  '.Numero::cantidad($p->cantidad).' '.$p->unidad, $dinero((string) $bruto));
 
             if ((float) $p->descuento > 0) {
                 $l[] = self::par($ancho, '  Descuento', '-'.$dinero($p->descuento));

@@ -7,6 +7,7 @@ use App\Models\Caja;
 use App\Models\Configuracion;
 use App\Models\User;
 use App\Services\TicketTexto;
+use App\Services\TicketVista;
 use Database\Seeders\CatalogosBaseSeeder;
 use Database\Seeders\RolesYPermisosSeeder;
 
@@ -32,7 +33,7 @@ it('el ticket en texto lleva lo mismo que el impreso', function () {
     $texto = TicketTexto::generar($this->venta);
 
     expect($texto)->toContain('ABARROTES LA ESQUINA')->toContain($this->venta->folio)->toContain('Beto Cajero')
-        ->toContain('COCA COLA 600 ML')->toContain('5 ')->toContain(' x $18.00')->toContain('$90.00')
+        ->toContain('COCA COLA 600 ML')->toContain('5 ')->not->toContain(' x $18.00')->toContain('$90.00')
         ->toContain('Descuentos (efectivo)')->toContain('TOTAL')->toContain('$85.50')
         ->toContain('Efectivo recibido')->toContain('$100.00')->toContain('Cambio')->toContain('$14.50')->toContain('Vuelva pronto');
 
@@ -68,4 +69,10 @@ it('el detalle de la venta y la ventana de cobro ofrecen compartir el ticket', f
 
 it('el desglose de impuestos del ticket sigue sumando por nombre', function () {
     expect($this->venta->load('partidas')->desgloseImpuestos())->toBeArray();
+});
+
+it('el ticket impreso y el PDF no muestran el precio unitario, solo lo que se llevó y lo que pagó', function () {
+    $html = view('ventas.partials.ticket-cuerpo', TicketVista::datos($this->venta) + ['logo' => null])->render();
+
+    expect($html)->toContain('COCA COLA 600 ML')->toContain('$90.00')->not->toContain('$18.00');
 });

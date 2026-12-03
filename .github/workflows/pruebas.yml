@@ -71,6 +71,7 @@ jobs:
           php artisan serve --host=127.0.0.1 --port=8000 > servidor.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/login >/dev/null && break; sleep 1; done
           node tests/humo/venta.cjs http://127.0.0.1:8000 encargado password 7501055363057
+          node tests/humo/sin-internet.cjs http://127.0.0.1:8000 encargado password 7501055363057 7501031311309
       - name: Registro del servidor si falló
         if: failure()
         run: tail -n 80 servidor.log storage/logs/*.log 2>/dev/null || true

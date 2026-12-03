@@ -6,6 +6,6 @@
     <body class="overflow-hidden bg-papel antialiased">
         @include('layouts.partials.tema-inicial')
         {{ $slot }}
-        <x-sin-conexion />
+        <x-sin-conexion vende />
     </body>
 </html>

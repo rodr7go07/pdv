@@ -8,6 +8,10 @@
 import { camaraDisponible, iniciarLector } from './camara';
 import { compartirTicket, compartirTicketPdf } from './compartir';
 import { impresoraBt } from './impresora-bt';
+import {
+    actualizarCatalogo, actualizarVenta, buscarLocal, cargarCatalogo, enviarVentas, guardarVenta, infoCatalogo,
+    nuevoUuid, siguienteFolioProvisional, ventasGuardadas,
+} from './sin-internet';
 
 const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 
@@ -86,6 +90,13 @@ export function registrarPos(Alpine) {
         impresionTicket: '',
         _impresionTicketT: null,
 
+        // Venta sin internet (decisión 95): el catálogo guardado en este equipo y las ventas cobradas sin red que esperan enviarse.
+        catalogoLocal: { listo: false, cantidad: 0, descargadoEn: null, descargando: false },
+        ventasLocales: { lista: [], enviando: false, detenido: '', avisos: [] },
+        _catalogoT: null,
+        _enviosT: null,
+        _dejarDeEsperarRed: null,
+
         // Cuadrícula de productos en PC y tablet (decisión 86). depto '' = los más vendidos.
         rapidos: { depto: '', lista: [], cargando: false, error: false },
         _rapidosCache: {},
@@ -119,13 +130,122 @@ export function registrarPos(Alpine) {
             this.enfocar();
             this.vigilarImpresiones();
             this.prepararRapidos();
+            this.prepararSinInternet();
         },
 
         /** Alpine lo llama al salir de la pantalla (wire:navigate): la cámara no debe quedar encendida. */
         destroy() {
             this.cerrarCamara();
             clearInterval(this._colaT);
+            clearInterval(this._catalogoT);
+            clearInterval(this._enviosT);
+            this._dejarDeEsperarRed?.();
             this._dejarDeOirBt?.();
+        },
+
+        // ─── Venta sin internet (decisión 95) ───────────────────────────────────────
+        /** Sin conexión con el servidor (el navegador sin red, o una consulta que no llegó): se vende con lo guardado en el equipo. */
+        get modoLocal() {
+            return !Alpine.store('conexion').enLinea;
+        },
+        get ventasPorEnviar() {
+            return this.ventasLocales.lista.filter((v) => v.estado !== 'error').length;
+        },
+        get ventasConError() {
+            return this.ventasLocales.lista.filter((v) => v.estado === 'error').length;
+        },
+
+        prepararSinInternet() {
+            // Al volver la conexión: se actualiza el catálogo y se mandan las ventas que se cobraron sin red.
+            this._dejarDeEsperarRed = Alpine.store('conexion').alVolver(() => { this.descargarCatalogo(); this.enviarVentasLocales(); });
+
+            cargarCatalogo().then(() => this.refrescarEstadoCatalogo()).catch(() => {});
+            this.refrescarVentasLocales().then(() => this.enviarVentasLocales());
+
+            // El catálogo se baja poco después de abrir (para no competir con la pantalla) y se mantiene al día.
+            setTimeout(() => this.descargarCatalogo(), 2000);
+            this._catalogoT = setInterval(() => this.descargarCatalogo(), 10 * 60 * 1000);
+            this._enviosT = setInterval(() => { if (this.ventasPorEnviar) this.enviarVentasLocales(); }, 30000);
+        },
+
+        async refrescarEstadoCatalogo() {
+            const info = await infoCatalogo();
+            // «Listo» solo cuando la primera descarga terminó completa: un catálogo a medias dejaría artículos sin encontrar.
+            this.catalogoLocal = { ...this.catalogoLocal, listo: info.completo && info.cantidad > 0, cantidad: info.cantidad, descargadoEn: info.descargadoEn };
+        },
+
+        async descargarCatalogo(completo = false) {
+            if (this.modoLocal || this.catalogoLocal.descargando || !this.cfg.urlCatalogo) return;
+            this.catalogoLocal.descargando = true;
+
+            try {
+                await actualizarCatalogo(this.cfg.urlCatalogo, { completo });
+                await this.refrescarEstadoCatalogo();
+            } catch { /* sin conexión o servidor ocupado: se reintenta en el siguiente ciclo */ } finally {
+                this.catalogoLocal.descargando = false;
+            }
+        },
+
+        /** Lo mismo que el servidor, pero con el catálogo guardado en este equipo. */
+        consultarLocal(texto) {
+            if (!this.catalogoLocal.listo) throw new Error('Sin internet, y este equipo todavía no guardó el catálogo. Espera a que vuelva la señal.');
+            return buscarLocal(texto);
+        },
+
+        /** Lo que solo funciona con el servidor (esperas, alta de artículos, imprimir en otra caja…) avisa en lugar de fallar en silencio. */
+        sinInternetAvisa(que) {
+            if (!this.modoLocal) return false;
+            this.avisar(`Sin internet: ${que} necesita conexión.`, 'error', 6000);
+            return true;
+        },
+
+        async refrescarVentasLocales() {
+            try {
+                this.ventasLocales.lista = (await ventasGuardadas(this.cfg.usuarioId)).map((v) => ({
+                    uuid: v.uuid,
+                    folio: v.resumen?.folio ?? '',
+                    total: v.resumen?.totalCentavos ?? 0,
+                    hora: new Date(v.creada).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+                    estado: v.estado,
+                    error: v.error,
+                }));
+            } catch { /* sin almacenamiento en este equipo: no hay ventas guardadas que mostrar */ }
+        },
+
+        /** Manda las ventas guardadas al servidor, de una en una y en orden. Se llama sola al volver la conexión. */
+        async enviarVentasLocales() {
+            if (this.ventasLocales.enviando || this.modoLocal || !this.cfg.urlSincronizar) return;
+            await this.refrescarVentasLocales();
+            if (!this.ventasPorEnviar) return;
+
+            this.ventasLocales.enviando = true;
+            try {
+                const r = await enviarVentas({
+                    usuarioId: this.cfg.usuarioId,
+                    url: this.cfg.urlSincronizar,
+                    csrf: () => document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                });
+                this.ventasLocales.detenido = r.detenido ?? '';
+                if (r.detenido === 'red') Alpine.store('conexion').fallo();
+                if (r.avisos.length) this.ventasLocales.avisos = [...r.avisos, ...this.ventasLocales.avisos].slice(0, 20);
+                if (r.enviadas) {
+                    const conAvisos = r.avisos.length ? ` ${r.avisos.length} con avisos para el supervisor.` : '';
+                    this.avisar(`Se ${r.enviadas === 1 ? 'envió 1 venta guardada' : `enviaron ${r.enviadas} ventas guardadas`} sin internet.${conAvisos}`, r.avisos.length ? 'info' : 'ok', 8000);
+                }
+            } catch { /* el almacenamiento falló: se reintenta en el siguiente ciclo */ } finally {
+                this.ventasLocales.enviando = false;
+                await this.refrescarVentasLocales();
+            }
+        },
+
+        async abrirVentasLocales() {
+            await this.refrescarVentasLocales();
+            this.modal = 'envios';
+        },
+
+        async reintentarVentaLocal(uuid) {
+            await actualizarVenta(uuid, { estado: 'pendiente', error: null });
+            await this.enviarVentasLocales();
         },
 
         // ─── Tickets pedidos desde otro equipo ──────────────────────────────────────
@@ -231,6 +351,7 @@ export function registrarPos(Alpine) {
 
         /** Desde una pantalla que no imprime (el teléfono): pide que el ticket salga en la caja. */
         async pedirImpresionEnCaja(id) {
+            if (this.sinInternetAvisa('pedir la impresión en la caja')) return;
             try {
                 const r = await this.$wire.pedirImpresion(id);
                 this.avisar(r.mensaje, r.ok ? 'ok' : 'error', 6000);
@@ -488,6 +609,8 @@ export function registrarPos(Alpine) {
 
         /** `escaneo`: 'lector' o 'camara' cuando el código viene del campo de captura (queda en la bitácora de escaneos). */
         async consultar(texto, escaneo = null) {
+            if (this.modoLocal) return this.consultarLocal(texto);
+
             const marca = escaneo ? `&escaneo=1&medio=${escaneo}` : '';
             // Con tiempo límite: una conexión que se cuelga no debe dejar la cola de lecturas detenida para siempre.
             const control = new AbortController();
@@ -501,6 +624,9 @@ export function registrarPos(Alpine) {
                     signal: control.signal,
                 });
             } catch (e) {
+                // Sin conexión con el servidor: si el catálogo ya está guardado en este equipo se sigue vendiendo con él.
+                Alpine.store('conexion').fallo();
+                if (this.catalogoLocal.listo) return this.consultarLocal(texto);
                 throw new Error(e.name === 'AbortError' ? 'El servidor tardó demasiado en responder. Revisa tu internet.' : 'No se pudo conectar con el servidor. Revisa tu internet.');
             } finally {
                 clearTimeout(limite);
@@ -523,8 +649,8 @@ export function registrarPos(Alpine) {
                     this.avisar(medio === 'camara' ? `No se reconoció «${codigo}». Si se leyó mal, vuelve a escanearlo.` : `No existe el artículo «${codigo}».`, 'error', 6000);
                     // Con el lector o el teclado se ofrece el alta de inmediato. Con la cámara, un código que no existe puede
                     // ser una lectura a medias: solo se ofrece, y la persona decide si quiere darlo de alta.
-                    if (this.cfg.puedeAlta && medio !== 'camara') this.abrirAlta(codigo);
-                    else if (this.cfg.puedeAlta) this.ofrecerAlta(codigo);
+                    if (this.cfg.puedeAlta && !this.modoLocal && medio !== 'camara') this.abrirAlta(codigo);
+                    else if (this.cfg.puedeAlta && !this.modoLocal) this.ofrecerAlta(codigo);
                 }
             } catch (e) {
                 this.avisar(e.message, 'error', 6000);
@@ -1041,7 +1167,7 @@ export function registrarPos(Alpine) {
 
         async abrirCobro() {
             if (!this.lineas.length) { this.avisar('Agrega al menos un artículo.', 'error'); return; }
-            this.cobro = { pagos: [], procesando: true, error: '', totalServidor: null, disponible: 0 };
+            this.cobro = { pagos: [], procesando: true, error: '', totalServidor: null, disponible: 0, local: false, uuid: nuevoUuid() };
             this.pctEfectivo = String(this.cfg.descuentoEfectivoPct || '');
             this.modal = 'cobro';
             await this.recalcularCobro();
@@ -1052,6 +1178,8 @@ export function registrarPos(Alpine) {
             this.cobro.procesando = true;
             this.cobro.error = '';
 
+            if (this.modoLocal) { this.prepararCobroLocal(); return; }
+
             try {
                 const r = await this.$wire.previsualizar(this.payload(), this.descuentoPayload(), this.listaActual, this.cliente?.id ?? null);
                 if (!r.ok) { this.cobro.error = r.mensaje; this.cobro.procesando = false; return; }
@@ -1060,8 +1188,21 @@ export function registrarPos(Alpine) {
                 this.cobro.pagos = [{ forma: 'efectivo', monto: r.total, referencia: '', auto: true }];
                 if (this.cobro.totalServidor !== this.total) this.avisar('El total se recalculó con los precios actuales.', 'info', 5000);
             } catch (e) {
-                this.cobro.error = 'No se pudo conectar con el servidor. Revisa tu internet.';
+                // No hubo respuesta: se cobra con los precios de la pantalla y la venta se guarda en este equipo.
+                Alpine.store('conexion').fallo();
+                this.prepararCobroLocal();
+                return;
             }
+            this.cobro.procesando = false;
+            this.$nextTick(() => this.$refs.montoCobro?.select?.());
+        },
+
+        /** Sin internet el total sale de la propia pantalla (los precios ya incluyen impuestos); el servidor lo vuelve a calcular al recibir la venta. */
+        prepararCobroLocal() {
+            this.cobro.local = true;
+            this.cobro.totalServidor = this.total;
+            this.cobro.disponible = 0; // el crédito necesita saber el saldo del cliente: solo con internet
+            this.cobro.pagos = [{ forma: 'efectivo', monto: (this.total / 100).toFixed(2), referencia: '', auto: true }];
             this.cobro.procesando = false;
             this.$nextTick(() => this.$refs.montoCobro?.select?.());
         },
@@ -1131,25 +1272,74 @@ export function registrarPos(Alpine) {
             this.cobro.procesando = true;
             this.cobro.error = '';
 
+            const pagos = this.cobro.pagos
+                .filter((p) => aCentavos(p.monto) > 0)
+                .map((p) => ({ forma: p.forma, monto: String(p.monto), referencia: p.referencia || null }));
+
+            // Ya sin conexión con el servidor: la venta se guarda en este equipo y se envía al volver la señal.
+            if (this.modoLocal || this.cobro.local) { await this.cobrarEnLocal(pagos); return; }
+
+            let r;
             try {
-                const pagos = this.cobro.pagos
-                    .filter((p) => aCentavos(p.monto) > 0)
-                    .map((p) => ({ forma: p.forma, monto: String(p.monto), referencia: p.referencia || null }));
+                r = await this.$wire.cobrar(this.payload(), pagos, this.descuentoPayload(), this.listaActual, this.cliente?.id ?? null, this.cobro.uuid);
+            } catch {
+                // La respuesta no llegó: puede que el servidor sí haya registrado la venta. Se guarda con el mismo UUID y, al
+                // enviarla, el servidor reconoce la que ya tenía (nunca se cobra dos veces).
+                Alpine.store('conexion').fallo();
+                await this.cobrarEnLocal(pagos);
+                return;
+            }
 
-                const r = await this.$wire.cobrar(this.payload(), pagos, this.descuentoPayload(), this.listaActual, this.cliente?.id ?? null);
+            if (!r.ok) {
+                this.cobro.error = r.mensaje;
+                this.cobro.procesando = false;
+                return;
+            }
 
-                if (!r.ok) {
-                    this.cobro.error = r.mensaje;
-                    this.cobro.procesando = false;
-                    return;
-                }
+            this.exito = r;
+            this.limpiarVenta();
+            this.modal = 'exito';
+            if (this.cfg.autoImprimir) this.imprimirTicket(r.id);
+            this.cobro.procesando = false;
+        },
 
-                this.exito = r;
+        /** Cobra sin internet: guarda la venta (con su UUID y los precios de la pantalla) en este equipo y la manda al volver la conexión. */
+        async cobrarEnLocal(pagos) {
+            try {
+                const folio = await siguienteFolioProvisional(this.cfg.cajaId, this.cfg.serie);
+                const total = this.totalCobro;
+                const recibido = this.efectivoRecibido;
+                const cambio = this.cambio;
+                const lineas = this.payload().map((l, i) => ({ ...l, precio: (this.precioCents(this.lineas[i]) / 100).toFixed(2) }));
+
+                await guardarVenta({
+                    uuid: this.cobro.uuid,
+                    usuarioId: this.cfg.usuarioId,
+                    cajaId: this.cfg.cajaId,
+                    creada: Date.now(),
+                    estado: 'pendiente',
+                    intentos: 0,
+                    error: null,
+                    resumen: { folio, totalCentavos: total, piezas: this.piezas, renglones: this.lineas.length },
+                    datos: {
+                        uuid: this.cobro.uuid,
+                        caja_id: this.cfg.cajaId,
+                        vendida_en: new Date().toISOString(),
+                        folio_provisional: folio,
+                        cliente_id: this.cliente?.id ?? null,
+                        lineas,
+                        pagos,
+                        descuento: this.descuentoPayload(),
+                    },
+                });
+
+                this.exito = { ok: true, local: true, id: null, folio, total: (total / 100).toFixed(2), recibido: (recibido / 100).toFixed(2), cambio: (cambio / 100).toFixed(2) };
                 this.limpiarVenta();
                 this.modal = 'exito';
-                if (this.cfg.autoImprimir) this.imprimirTicket(r.id);
+                await this.refrescarVentasLocales();
+                this.enviarVentasLocales();
             } catch (e) {
-                this.cobro.error = 'No se pudo conectar con el servidor. La venta NO se registró: revisa tu internet e inténtalo de nuevo.';
+                this.cobro.error = `No se pudo guardar la venta en este equipo (${e?.message || e}). La venta NO se registró.`;
             }
             this.cobro.procesando = false;
         },
@@ -1222,6 +1412,7 @@ export function registrarPos(Alpine) {
 
         // ─── Ventas en espera ───────────────────────────────────────────────────────
         async guardarEnEspera() {
+            if (this.sinInternetAvisa('guardar la venta en espera')) { this.modal = null; return; }
             if (!this.lineas.length) { this.avisar('No hay nada que guardar.', 'error'); return; }
             const r = await this.$wire.guardarEspera(this.lineas, this.sinDescuentoEfectivo(this.descGlobal), this.esperas.nombre || null);
             if (!r.ok) { this.avisar(r.mensaje, 'error'); return; }
@@ -1232,6 +1423,7 @@ export function registrarPos(Alpine) {
         },
 
         async abrirEsperas() {
+            if (this.sinInternetAvisa('ver las ventas en espera')) return;
             this.modal = 'esperas';
             this.esperas.cargando = true;
             this.esperas.lista = await this.$wire.listarEsperas();
@@ -1258,6 +1450,7 @@ export function registrarPos(Alpine) {
 
         // ─── Alta rápida ────────────────────────────────────────────────────────────
         abrirAlta(clave = '') {
+            if (this.sinInternetAvisa('dar de alta un artículo')) return;
             this.codigoSinAlta = '';
             this.alta = { ...this.alta, clave, descripcion: '', precio: '', error: '', guardando: false };
             this.modal = 'alta';

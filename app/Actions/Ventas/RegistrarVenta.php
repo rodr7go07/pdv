@@ -48,15 +48,17 @@ class RegistrarVenta
      * @param  list<array{forma: string, monto: string, referencia?: ?string}>  $pagos
      * @param  array{tipo?: ?string, valor?: ?string}  $descuentoGlobal
      * @param  ?DatosDiferida  $diferida  venta cobrada sin internet (decisión 95): cada línea trae el `precio` que mostró la caja
+     * @param  ?string  $uuid  identificador que genera la caja al cobrar (también con internet): si la respuesta se pierde y la
+     *                         caja la reenvía, no se duplica (ver SincronizarVentaDiferida)
      *
      * @throws ValidationException
      */
-    public function __invoke(Caja $caja, User $usuario, array $lineas, array $pagos, array $descuentoGlobal = [], int $lista = 1, ?Cliente $cliente = null, ?DatosDiferida $diferida = null): Venta
+    public function __invoke(Caja $caja, User $usuario, array $lineas, array $pagos, array $descuentoGlobal = [], int $lista = 1, ?Cliente $cliente = null, ?DatosDiferida $diferida = null, ?string $uuid = null): Venta
     {
         $this->autorizar($usuario, $lineas, $descuentoGlobal);
         $this->validar($caja, $lineas, $pagos, $descuentoGlobal, $lista, $diferida);
 
-        return DB::transaction(function () use ($caja, $usuario, $lineas, $pagos, $descuentoGlobal, $lista, $cliente, $diferida) {
+        return DB::transaction(function () use ($caja, $usuario, $lineas, $pagos, $descuentoGlobal, $lista, $cliente, $diferida, $uuid) {
             /** @var list<string> $diferencias avisos para el supervisor (solo ventas diferidas) */
             $diferencias = [];
 
@@ -146,7 +148,7 @@ class RegistrarVenta
                 'total' => $calculo['total'],
                 'efectivo_recibido' => (string) $recibido,
                 'cambio' => (string) $cambio,
-                'uuid' => $diferida?->uuid,
+                'uuid' => $diferida?->uuid ?? $uuid,
                 'origen' => $diferida ? 'diferida' : 'caja',
                 'vendida_en' => $diferida?->vendidaEn,
                 'folio_provisional' => $diferida?->folioProvisional,

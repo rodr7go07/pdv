@@ -14,6 +14,8 @@ use App\Models\UnidadMedida;
 use App\Models\Venta;
 use App\Models\VentaEnEspera;
 use App\Services\ColaImpresion;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -78,11 +80,16 @@ new #[Layout('layouts.pos')] class extends Component
     {
         return [
             'cajaId' => $this->cajaId,
+            'serie' => $this->caja?->serie,
+            'usuarioId' => auth()->id(),
             'lista' => 1,
             // Direcciones relativas (sin dominio): detrás de un túnel o proxy el dominio y el https pueden no coincidir y el navegador bloquearía las consultas.
             'urlBuscar' => route('pos.buscar', absolute: false),
             'urlPorIds' => route('pos.por-ids', absolute: false),
             'urlRapidos' => route('pos.rapidos', absolute: false),
+            // Venta sin internet (decisión 95): catálogo que se guarda en la caja y envío de las ventas cobradas sin red.
+            'urlCatalogo' => route('pos.catalogo', absolute: false),
+            'urlSincronizar' => route('pos.sincronizar', absolute: false),
             'departamentosRapidos' => $this->departamentos->map(fn ($d) => ['id' => (string) $d->id, 'nombre' => $d->nombre])->all(),
             'urlTicket' => route('ventas.ticket', ['venta' => '__ID__'], absolute: false),
             'urlTicketTexto' => route('ventas.ticket-texto', ['venta' => '__ID__'], absolute: false),
@@ -122,13 +129,23 @@ new #[Layout('layouts.pos')] class extends Component
         ];
     }
 
+    /**
+     * `$uuid` lo genera la caja al confirmar el cobro. Si la respuesta se pierde (se cayó el internet justo ahí) y la caja
+     * reenvía la venta, aquí o al sincronizarla se devuelve la que ya existe en lugar de cobrar dos veces (decisión 95).
+     */
     #[Renderless]
-    public function cobrar(array $lineas, array $pagos, array $descuento, int $lista, ?int $clienteId = null): array
+    public function cobrar(array $lineas, array $pagos, array $descuento, int $lista, ?int $clienteId = null, ?string $uuid = null): array
     {
         $caja = $this->caja;
 
         if (! $caja) {
             return ['ok' => false, 'mensaje' => 'Abre tu turno de caja antes de vender.'];
+        }
+
+        $uuid = is_string($uuid) && Str::isUuid($uuid) ? strtolower($uuid) : null;
+
+        if ($uuid && $existente = Venta::query()->where('uuid', $uuid)->first()) {
+            return $this->respuestaVenta($existente);
         }
 
         try {
@@ -140,9 +157,26 @@ new #[Layout('layouts.pos')] class extends Component
                 $this->limpiarDescuento($descuento),
                 $lista,
                 $this->cliente($clienteId),
+                uuid: $uuid,
             );
         } catch (ValidationException|HttpException $e) {
             return ['ok' => false, 'mensaje' => $this->mensaje($e)];
+        } catch (UniqueConstraintViolationException) {
+            // Dos envíos simultáneos de la misma venta: gana el primero.
+            $existente = $uuid ? Venta::query()->where('uuid', $uuid)->first() : null;
+
+            return $existente ? $this->respuestaVenta($existente) : ['ok' => false, 'mensaje' => 'No se pudo registrar la venta; intenta de nuevo.'];
+        }
+
+        return $this->respuestaVenta($venta);
+    }
+
+    /** @return array<string, mixed> */
+    private function respuestaVenta(Venta $venta): array
+    {
+        // Una venta con el mismo identificador de otro vendedor no se entrega a quien la pide.
+        if ($venta->user_id !== auth()->id()) {
+            return ['ok' => false, 'mensaje' => 'Esa venta ya fue registrada por otro usuario.'];
         }
 
         return [
@@ -412,6 +446,14 @@ new #[Layout('layouts.pos')] class extends Component
             </div>
             <div class="ml-auto flex items-center gap-1">
                 <span class="mr-2 hidden text-sm text-anil-600 md:block">{{ auth()->user()->name }}</span>
+                {{-- Ventas cobradas sin internet que todavía no se envían (decisión 95) --}}
+                <button type="button" x-show="ventasLocales.lista.length" x-cloak x-on:click="abrirVentasLocales()"
+                        class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-bold hover:bg-anil-50"
+                        :class="ventasConError || ventasLocales.detenido === 'sesion' ? 'text-peligro' : 'text-anil-600'"
+                        x-bind:aria-label="ventasLocales.lista.length + ' ventas guardadas sin enviar'" x-bind:title="ventasLocales.lista.length + ' ventas guardadas sin enviar'">
+                    <x-phosphor-cloud-arrow-up-bold class="size-5" x-bind:class="ventasLocales.enviando && 'animate-pulse'" />
+                    <span class="rounded-full bg-etiqueta px-2 py-0.5 text-xs text-anil-950" x-text="ventasLocales.lista.length"></span>
+                </button>
                 {{-- Impresora Bluetooth directa: punto verde si está conectada; al tocarla conecta (solo con el interruptor de «Atajos» activo) --}}
                 <button type="button" x-show="imprimeBt" x-cloak x-on:click="tocarImpresoraBt()" x-bind:disabled="impresoraBt.conectando"
                         class="relative grid size-11 shrink-0 place-items-center rounded-lg text-anil-600 hover:bg-anil-50"
@@ -855,6 +897,43 @@ new #[Layout('layouts.pos')] class extends Component
                 </ul>
             </div>
 
+            {{-- Ventas cobradas sin internet que esperan enviarse (decisión 95) --}}
+            <div x-show="modal === 'envios'" x-cloak class="relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-2xl">
+                <header class="flex items-center justify-between border-b border-anil-100 px-5 py-4">
+                    <h2 class="text-lg font-extrabold">Ventas guardadas sin internet</h2>
+                    <button type="button" x-on:click="modal = null; enfocar()" class="grid size-10 place-items-center rounded-lg text-anil-600 hover:bg-anil-50" aria-label="Cerrar"><x-phosphor-x-bold class="size-5" /></button>
+                </header>
+                <div class="min-h-0 flex-1 overflow-y-auto">
+                    <p x-show="ventasLocales.detenido === 'sesion'" x-cloak class="m-4 rounded-lg bg-red-50 px-3 py-2.5 text-sm font-medium text-red-800 ring-1 ring-red-200" role="alert">
+                        Tu sesión caducó. Las ventas siguen guardadas: inicia sesión de nuevo y se enviarán solas.
+                    </p>
+                    <ul class="divide-y divide-anil-50">
+                        <template x-for="v in ventasLocales.lista" :key="v.uuid">
+                            <li class="flex items-start gap-3 px-5 py-3">
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-mono text-sm font-semibold" x-text="v.folio"></p>
+                                    <p class="text-xs text-anil-600" x-text="v.hora + ' · ' + dinero(v.total)"></p>
+                                    <p x-show="v.estado === 'error'" x-text="v.error" class="mt-1 text-xs font-medium text-peligro"></p>
+                                </div>
+                                <button type="button" x-show="v.estado === 'error'" x-on:click="reintentarVentaLocal(v.uuid)" class="min-h-10 shrink-0 rounded-lg bg-fuerte px-3 text-sm font-semibold text-white active:opacity-80">Reintentar</button>
+                                <span x-show="v.estado !== 'error'" class="shrink-0 pt-0.5 text-xs font-semibold text-anil-600" x-text="ventasLocales.enviando ? 'Enviando…' : 'Por enviar'"></span>
+                            </li>
+                        </template>
+                        <li x-show="!ventasLocales.lista.length" class="px-5 py-10 text-center text-sm text-anil-700">No hay ventas por enviar.</li>
+                    </ul>
+                    <div x-show="ventasLocales.avisos.length" x-cloak class="border-t border-anil-100 px-5 py-3">
+                        <p class="rotulo mb-1">Avisos del servidor</p>
+                        <template x-for="a in ventasLocales.avisos" :key="a.folio">
+                            <p class="py-1 text-xs text-anil-700"><span class="font-mono font-semibold" x-text="a.folio"></span> (<span class="font-mono" x-text="a.folioProvisional"></span>): <span x-text="a.notas.join(' ')"></span></p>
+                        </template>
+                    </div>
+                </div>
+                <footer class="flex items-center justify-between gap-3 border-t border-anil-100 p-4">
+                    <p class="min-w-0 text-xs text-anil-600" x-text="catalogoLocal.listo ? 'Catálogo guardado en este equipo: ' + catalogoLocal.cantidad + ' artículos.' : 'Todavía no se guarda el catálogo en este equipo.'"></p>
+                    <x-secondary-button x-on:click="enviarVentasLocales()" x-bind:disabled="ventasLocales.enviando || modoLocal">Enviar ahora</x-secondary-button>
+                </footer>
+            </div>
+
             {{-- Alta rápida --}}
             <div x-show="modal === 'alta'" x-cloak class="relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:max-w-md sm:rounded-2xl">
                 <header class="flex items-center justify-between border-b border-anil-100 px-5 py-4">
@@ -908,6 +987,9 @@ new #[Layout('layouts.pos')] class extends Component
                     </p>
 
                     <p x-show="cobro.error" x-text="cobro.error" class="mt-3 rounded-lg bg-red-50 px-3 py-2.5 text-sm font-medium text-red-800 ring-1 ring-red-200" role="alert"></p>
+                    <p x-show="cobro.local" x-cloak class="mt-3 rounded-lg bg-etiqueta px-3 py-2.5 text-sm font-semibold text-anil-950" role="status">
+                        Sin internet: la venta se guarda en este equipo y se envía sola cuando vuelva la señal. Solo se puede cobrar de contado (sin crédito).
+                    </p>
 
                     {{-- Descuento por pagar todo en efectivo: el porcentaje arranca en el de Configuración y se puede cambiar para esta venta --}}
                     <div x-show="puedeDescEfectivo && cobro.totalServidor !== null" x-cloak class="mt-4 rounded-xl border p-3" :class="descEfectivoActivo ? 'border-emerald-300 bg-emerald-50' : 'border-anil-200'">
@@ -940,7 +1022,7 @@ new #[Layout('layouts.pos')] class extends Component
                                         <option value="efectivo">Efectivo</option>
                                         <option value="tarjeta">Tarjeta</option>
                                         <option value="transferencia">Transferencia</option>
-                                        <option value="credito" x-show="cliente?.credito" :disabled="!cliente?.credito">A crédito</option>
+                                        <option value="credito" x-show="cliente?.credito && !cobro.local" :disabled="!cliente?.credito || cobro.local">A crédito</option>
                                     </select>
                                     <input x-ref="montoCobro" x-model="p.monto" x-on:input="p.forma === 'efectivo' ? (p.auto = false) : sincronizarEfectivo()" type="text" inputmode="decimal" autocomplete="off" aria-label="Monto"
                                            class="min-w-0 flex-1 rounded-lg border-2 border-anil-200 px-3 py-2 text-right font-mono text-xl font-bold focus:border-rosa-500 focus:ring-4 focus:ring-rosa-500/15 focus:outline-none">
@@ -960,7 +1042,7 @@ new #[Layout('layouts.pos')] class extends Component
                         <div class="flex flex-wrap gap-2">
                             <button type="button" x-on:click="agregarPago('tarjeta')" class="min-h-10 rounded-lg border border-dashed border-anil-300 px-3 text-sm font-semibold text-anil-700 hover:bg-anil-50">+ Tarjeta</button>
                             <button type="button" x-on:click="agregarPago('transferencia')" class="min-h-10 rounded-lg border border-dashed border-anil-300 px-3 text-sm font-semibold text-anil-700 hover:bg-anil-50">+ Transferencia</button>
-                            <button type="button" x-on:click="agregarPago('credito')" x-show="cliente?.credito && !cobro.pagos.some(p => p.forma === 'credito')" class="min-h-10 rounded-lg border border-dashed border-rosa-300 px-3 text-sm font-semibold text-rosa-700 hover:bg-rosa-50">+ A crédito</button>
+                            <button type="button" x-on:click="agregarPago('credito')" x-show="cliente?.credito && !cobro.local && !cobro.pagos.some(p => p.forma === 'credito')" class="min-h-10 rounded-lg border border-dashed border-rosa-300 px-3 text-sm font-semibold text-rosa-700 hover:bg-rosa-50">+ A crédito</button>
                             <button type="button" x-on:click="agregarPago('efectivo')" x-show="!cobro.pagos.some(p => p.forma === 'efectivo')" class="min-h-10 rounded-lg border border-dashed border-anil-300 px-3 text-sm font-semibold text-anil-700 hover:bg-anil-50">+ Efectivo</button>
                         </div>
 
@@ -991,8 +1073,11 @@ new #[Layout('layouts.pos')] class extends Component
             {{-- Venta lista --}}
             <div x-show="modal === 'exito'" x-cloak class="relative w-full rounded-t-2xl bg-white p-6 text-center shadow-2xl sm:max-w-sm sm:rounded-2xl">
                 <div class="mx-auto grid size-14 place-items-center rounded-full bg-emerald-100 text-emerald-700"><x-phosphor-check-bold class="size-8" /></div>
-                <h2 class="mt-3 font-display text-2xl font-extrabold">Venta registrada</h2>
+                <h2 class="mt-3 font-display text-2xl font-extrabold" x-text="exito?.local ? 'Venta guardada' : 'Venta registrada'"></h2>
                 <p class="font-mono text-sm text-anil-700" x-text="exito?.folio"></p>
+                <p x-show="exito?.local" x-cloak class="mt-2 rounded-lg bg-etiqueta px-3 py-2 text-sm font-semibold text-anil-950">
+                    Se cobró sin internet. Se enviará sola cuando vuelva la señal; el folio definitivo se asigna al enviarla.
+                </p>
                 <template x-if="exito && parseFloat(exito.cambio) > 0">
                     <div class="mt-4 rounded-xl bg-emerald-50 px-4 py-3">
                         <p class="rotulo !text-emerald-800">Entrega de cambio</p>
@@ -1002,6 +1087,8 @@ new #[Layout('layouts.pos')] class extends Component
                 <p class="mt-3 text-sm text-anil-700">Total <strong x-text="exito ? dinero(Math.round(parseFloat(exito.total) * 100)) : ''"></strong></p>
                 <div class="mt-5 grid gap-2">
                     <x-primary-button type="button" x-on:click="nuevaVenta()" class="w-full">Nueva venta <span class="font-mono text-xs opacity-80">Enter</span></x-primary-button>
+                    {{-- El ticket sale del servidor: sin internet queda para cuando se envíe la venta --}}
+                    <div x-show="!exito?.local" class="grid gap-2">
                     <x-secondary-button x-on:click="imprimirTicket(exito.id)" x-bind:aria-busy="impresionTicket === 'imprimiendo'"
                                         x-bind:class="impresionTicket === 'listo' && '!border-emerald-300 !bg-emerald-50 !text-emerald-800'" class="w-full">
                         <span x-show="!impresionTicket" class="inline-flex items-center gap-2"><x-phosphor-printer-bold class="size-4" /> Imprimir ticket</span>
@@ -1011,6 +1098,7 @@ new #[Layout('layouts.pos')] class extends Component
                     <x-secondary-button x-show="!imprimeAqui && !imprimeRawbt && !imprimeBt" x-cloak x-on:click="pedirImpresionEnCaja(exito.id)" class="w-full"><x-phosphor-printer-bold class="size-4" /> Imprimir en la caja</x-secondary-button>
                     <x-secondary-button x-on:click="compartirTicket(exito.id, exito.folio)" class="w-full"><x-phosphor-share-network-bold class="size-4" /> Compartir ticket</x-secondary-button>
                     <x-secondary-button x-on:click="compartirPdfDelTicket(exito.id, exito.folio)" class="w-full"><x-phosphor-file-pdf-bold class="size-4" /> Compartir PDF</x-secondary-button>
+                    </div>
                     <p x-show="aviso" x-text="aviso" x-cloak :class="avisoTipo === 'error' ? 'text-red-700' : 'text-emerald-700'" class="text-sm font-semibold" role="status"></p>
                 </div>
             </div>

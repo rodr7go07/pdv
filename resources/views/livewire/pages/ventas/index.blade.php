@@ -74,7 +74,8 @@ new #[Layout('layouts.app')] class extends Component
     {
         return Venta::query()
             ->when(! $this->veTodas, fn ($q) => $q->where('user_id', auth()->id()))
-            ->when($this->buscar !== '', fn ($q) => $q->where('folio', 'like', '%'.addcslashes($this->buscar, '%_\\').'%'))
+            ->when($this->buscar !== '', fn ($q) => $q->where(fn ($q) => $q->where('folio', 'like', '%'.addcslashes($this->buscar, '%_\\').'%')
+                ->orWhere('folio_provisional', 'like', '%'.addcslashes($this->buscar, '%_\\').'%')))
             ->when(\App\Support\Fecha::inicio($this->desde), fn ($q, $d) => $q->where('created_at', '>=', $d))
             ->when(\App\Support\Fecha::fin($this->hasta), fn ($q, $h) => $q->where('created_at', '<=', $h))
             ->when($this->caja !== '', fn ($q) => $q->where('caja_id', $this->caja))
@@ -132,7 +133,7 @@ new #[Layout('layouts.app')] class extends Component
     </div>
 
     <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-        <input wire:model.live.debounce.300ms="buscar" type="search" placeholder="Folio" aria-label="Folio" autocomplete="off"
+        <input wire:model.live.debounce.300ms="buscar" type="search" placeholder="Folio" aria-label="Folio o folio provisional" autocomplete="off"
                class="block w-full rounded-lg border border-anil-200 bg-white px-3.5 py-2.5 text-base placeholder:text-anil-300 focus:border-anil-500 focus:ring-4 focus:ring-anil-500/15 focus:outline-none">
         <input wire:model.live="desde" type="date" aria-label="Desde" class="block w-full rounded-lg border border-anil-200 bg-white px-3.5 py-2.5 text-base focus:border-anil-500 focus:ring-4 focus:ring-anil-500/15 focus:outline-none">
         <input wire:model.live="hasta" type="date" aria-label="Hasta" class="block w-full rounded-lg border border-anil-200 bg-white px-3.5 py-2.5 text-base focus:border-anil-500 focus:ring-4 focus:ring-anil-500/15 focus:outline-none">

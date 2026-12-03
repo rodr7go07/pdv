@@ -270,7 +270,7 @@ export function registrarPos(Alpine) {
         async descartarVentaLocal(uuid) {
             const venta = this.ventasLocales.lista.find((v) => v.uuid === uuid);
             if (!venta || venta.estado !== 'error') return;
-            if (!window.confirm(`¿Descartar la venta ${venta.folio} por ${this.dinero(venta.total)}?\n\nNO se registrará en el sistema: avisa a tu supervisor para registrarla a mano si ya se cobró. No se puede deshacer.`)) return;
+            if (!window.confirm(`¿Descartar la venta ${venta.folio} por ${this.dinero(venta.total)}?\n\nPuede que el sistema ya la tenga (si el servidor la registró y se perdió la respuesta): antes de descartarla busca en Ventas el folio provisional ${venta.folio}. Si no está, avisa a tu supervisor para registrarla a mano. No se puede deshacer.`)) return;
 
             await quitarVenta(uuid);
             await this.refrescarVentasLocales();
@@ -285,7 +285,7 @@ export function registrarPos(Alpine) {
         },
 
         async reintentarVentaLocal(uuid) {
-            await actualizarVenta(uuid, { estado: 'pendiente', error: null });
+            await actualizarVenta(uuid, { estado: 'pendiente', error: null, intentos: 0 });
             await this.enviarVentasLocales();
         },
 

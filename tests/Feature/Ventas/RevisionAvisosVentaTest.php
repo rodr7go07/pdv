@@ -112,3 +112,11 @@ it('el vendedor ve los avisos de su venta pero no puede marcarlos', function () 
 
     expect($this->conAviso->fresh()->diferencias_revisadas_en)->toBeNull();
 });
+
+it('el buscador de Ventas encuentra una venta por su folio provisional', function () {
+    $this->actingAs($this->encargado);
+
+    Volt::test('pages.ventas.index')->set('desde', '')->set('hasta', '')->set('buscar', 'P-A-000001')
+        ->assertSee($this->conAviso->folio)->assertSee($this->limpia->folio)
+        ->set('buscar', 'P-Z-999')->assertDontSee($this->conAviso->folio);
+});

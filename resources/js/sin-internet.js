@@ -304,6 +304,10 @@ export async function enviarVentas({ usuarioId, url, csrf }) {
 
             const cuerpo = await r.json().catch(() => ({}));
 
+            // Sin turno abierto en esa caja (por ejemplo, se cerró desde otro aparato): la venta ya está cobrada, así que
+            // se queda guardada, sin marcarla como error, hasta que se abra el turno; se envía sola al volver a Venta.
+            if (r.status === 422 && cuerpo.errores?.turno) { resultado.detenido = 'turno'; break; }
+
             if (r.ok && cuerpo.ok) {
                 await quitarVenta(venta.uuid);
                 resultado.enviadas++;

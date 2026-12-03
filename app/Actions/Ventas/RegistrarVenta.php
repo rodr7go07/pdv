@@ -35,6 +35,9 @@ use Illuminate\Validation\ValidationException;
  */
 class RegistrarVenta
 {
+    /** Antigüedad máxima de una venta cobrada sin internet para aceptarla al enviarla (y ventana del precio anterior). */
+    public const DIAS_MAXIMOS_SIN_ENVIAR = 7;
+
     /** Marca del descuento general que se da por pagar todo en efectivo (la venta lo recuerda). */
     public const MOTIVO_EFECTIVO = 'efectivo';
 
@@ -312,7 +315,7 @@ class RegistrarVenta
                 default => 'precio_1',
             })
             ->where('valor_anterior', (string) $precio)
-            ->where('created_at', '>=', $diferida->vendidaEn->copy()->subDays(7))
+            ->where('created_at', '>=', $diferida->vendidaEn->copy()->subDays(self::DIAS_MAXIMOS_SIN_ENVIAR))
             ->exists();
     }
 
@@ -415,6 +418,12 @@ class RegistrarVenta
         // Un margen de unos minutos por si el reloj del equipo va adelantado.
         if ($diferida->vendidaEn->gt(now()->addMinutes(5))) {
             throw ValidationException::withMessages(['vendida_en' => 'La fecha de la venta está en el futuro: revisa la hora del equipo.']);
+        }
+
+        // Sin límite hacia atrás, una fecha vieja serviría para cobrar con un precio antiguo sin permiso de descuentos
+        // (y la venta caería en un día ya reportado). Una caja sin enviar por más de una semana la registra un supervisor.
+        if ($diferida->vendidaEn->lt(now()->subDays(self::DIAS_MAXIMOS_SIN_ENVIAR))) {
+            throw ValidationException::withMessages(['vendida_en' => 'La venta tiene más de '.self::DIAS_MAXIMOS_SIN_ENVIAR.' días sin enviarse: pide a un supervisor que la registre.']);
         }
     }
 

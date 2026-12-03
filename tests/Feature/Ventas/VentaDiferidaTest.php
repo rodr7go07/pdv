@@ -322,3 +322,34 @@ it('una fecha inválida en el catálogo se ignora y se entrega el catálogo comp
 
     expect($r->json('articulos'))->toHaveCount(2);
 });
+
+it('rechaza una venta con más de siete días sin enviarse: una fecha vieja no sirve para cobrar con un precio antiguo', function () {
+    // El vendedor no puede dar descuentos y el artículo tuvo antes un precio menor: con una fecha vieja se colaría.
+    HistorialPrecio::query()->create([
+        'articulo_id' => $this->leche->id, 'campo' => 'precio_1', 'valor_anterior' => '10.00', 'valor_nuevo' => '25.00', 'origen' => 'manual',
+    ]);
+
+    expect(fn () => ($this->sincronizar)($this->vendedor, ventaDiferida([
+        'vendida_en' => now()->subYears(2)->toIso8601String(),
+        'lineas' => [['articulo_id' => $this->leche->id, 'cantidad' => '1', 'precio' => '10.00']],
+    ])))->toThrow(ValidationException::class, 'más de 7 días');
+
+    expect(Venta::query()->count())->toBe(0);
+});
+
+it('no recorta en silencio una venta con demasiados renglones o pagos: la rechaza', function () {
+    $lineas = array_fill(0, 301, ['articulo_id' => $this->leche->id, 'cantidad' => '1', 'precio' => '25.00']);
+    expect(fn () => ($this->sincronizar)($this->vendedor, ventaDiferida(['lineas' => $lineas])))->toThrow(ValidationException::class);
+
+    $pagos = array_fill(0, 7, ['forma' => 'efectivo', 'monto' => '10']);
+    expect(fn () => ($this->sincronizar)($this->vendedor, ventaDiferida(['pagos' => $pagos])))->toThrow(ValidationException::class);
+
+    expect(Venta::query()->count())->toBe(0);
+});
+
+it('sin turno abierto el envío responde con el error de turno para que la caja la deje guardada', function () {
+    $sinTurno = User::factory()->conRol(Rol::Vendedor)->create();
+
+    $this->actingAs($sinTurno)->postJson(route('pos.sincronizar'), ventaDiferida())
+        ->assertStatus(422)->assertJsonPath('ok', false)->assertJsonStructure(['errores' => ['turno']]);
+});

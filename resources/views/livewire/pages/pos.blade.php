@@ -454,7 +454,7 @@ new #[Layout('layouts.pos')] class extends Component
                 {{-- Ventas cobradas sin internet que todavía no se envían (decisión 95) --}}
                 <button type="button" x-show="ventasLocales.lista.length" x-cloak x-on:click="abrirVentasLocales()"
                         class="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-bold hover:bg-anil-50"
-                        :class="ventasConError || ventasLocales.detenido === 'sesion' ? 'text-peligro' : 'text-anil-600'"
+                        :class="ventasConError || ['sesion', 'turno'].includes(ventasLocales.detenido) ? 'text-peligro' : 'text-anil-600'"
                         x-bind:aria-label="ventasLocales.lista.length + ' ventas guardadas sin enviar'" x-bind:title="ventasLocales.lista.length + ' ventas guardadas sin enviar'">
                     <x-phosphor-cloud-arrow-up-bold class="size-5" x-bind:class="ventasLocales.enviando && 'animate-pulse'" />
                     <span class="rounded-full bg-etiqueta px-2 py-0.5 text-xs text-anil-950" x-text="ventasLocales.lista.length"></span>
@@ -911,6 +911,9 @@ new #[Layout('layouts.pos')] class extends Component
                 <div class="min-h-0 flex-1 overflow-y-auto">
                     <p x-show="ventasLocales.detenido === 'sesion'" x-cloak class="m-4 rounded-lg bg-red-50 px-3 py-2.5 text-sm font-medium text-red-800 ring-1 ring-red-200" role="alert">
                         Tu sesión caducó. Las ventas siguen guardadas: inicia sesión de nuevo y se enviarán solas.
+                    </p>
+                    <p x-show="ventasLocales.detenido === 'turno'" x-cloak class="m-4 rounded-lg bg-red-50 px-3 py-2.5 text-sm font-medium text-red-800 ring-1 ring-red-200" role="alert">
+                        No hay un turno abierto en esta caja (quizá se cerró desde otro aparato). Las ventas siguen guardadas: abre tu turno en <strong>Mi caja</strong>, vuelve a Venta y se enviarán solas.
                     </p>
                     <ul class="divide-y divide-anil-50">
                         <template x-for="v in ventasLocales.lista" :key="v.uuid">

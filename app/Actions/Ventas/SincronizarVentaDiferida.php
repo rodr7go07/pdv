@@ -107,7 +107,7 @@ class SincronizarVentaDiferida
     /** @return list<array<string, mixed>> */
     private function lineas(array $lineas): array
     {
-        return collect($lineas)->take(300)->map(fn ($l) => [
+        return collect($lineas)->map(fn ($l) => [
             'articulo_id' => $l['articulo_id'] ?? null,
             'cantidad' => (string) ($l['cantidad'] ?? ''),
             'precio' => isset($l['precio']) && is_numeric($l['precio']) ? (string) $l['precio'] : null,
@@ -120,7 +120,7 @@ class SincronizarVentaDiferida
     /** @return list<array<string, mixed>> */
     private function pagos(array $pagos): array
     {
-        return collect($pagos)->take(6)->map(fn ($p) => [
+        return collect($pagos)->map(fn ($p) => [
             'forma' => (string) ($p['forma'] ?? ''),
             'monto' => (string) ($p['monto'] ?? ''),
             'referencia' => isset($p['referencia']) ? mb_substr((string) $p['referencia'], 0, 60) : null,

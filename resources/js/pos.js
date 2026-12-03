@@ -164,8 +164,26 @@ export function registrarPos(Alpine) {
 
             // El catálogo se baja poco después de abrir (para no competir con la pantalla) y se mantiene al día.
             setTimeout(() => this.descargarCatalogo(), 2000);
+            setTimeout(() => this.guardarPantallaParaSinInternet(), 4000);
             this._catalogoT = setInterval(() => this.descargarCatalogo(), 10 * 60 * 1000);
             this._enviosT = setInterval(() => { if (this.ventasPorEnviar) this.enviarVentasLocales(); }, 30000);
+        },
+
+        /**
+         * Le pide al service worker que guarde esta pantalla y los archivos que ya cargó, para poder recargar o abrir la
+         * caja sin internet. Se repite como máximo cada hora (con internet, abrir la caja siempre trae la del servidor).
+         */
+        async guardarPantallaParaSinInternet() {
+            if (this.modoLocal || !('serviceWorker' in navigator)) return;
+            const hecho = guardado.leer('pdv-pantalla-guardada');
+            if (hecho && Date.now() - hecho < 60 * 60 * 1000) return;
+
+            try {
+                const registro = await navigator.serviceWorker.ready;
+                const recursos = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.startsWith(location.origin));
+                registro.active?.postMessage({ tipo: 'calentar-venta', recursos });
+                guardado.escribir('pdv-pantalla-guardada', Date.now());
+            } catch { /* sin service worker (http sin https): la caja funciona igual, solo no abre sin internet */ }
         },
 
         async refrescarEstadoCatalogo() {

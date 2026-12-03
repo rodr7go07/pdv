@@ -6,6 +6,7 @@ use App\Models\Articulo;
 use App\Models\Caja;
 use App\Models\Departamento;
 use App\Models\MovimientoInventario;
+use App\Models\Turno;
 use App\Models\UnidadMedida;
 use App\Models\User;
 use App\Models\Venta;
@@ -110,4 +111,35 @@ it('el módulo de venta sin internet existe y la caja lo carga', function () {
 
     expect($modulo)->toContain('indexedDB')->toContain('export async function enviarVentas')->toContain("'pdv-enviar-ventas'")
         ->and($pos)->toContain("from './sin-internet'")->toContain('cobrarEnLocal')->toContain('consultarLocal');
+});
+
+it('el service worker guarda la pantalla de Venta para abrirla sin internet y la olvida al cerrar sesión', function () {
+    $sw = file_get_contents(public_path('sw.js'));
+
+    expect($sw)->toContain("'/venta'")->toContain('x-data="pos("')->toContain('calentar-venta')->toContain('olvidar-venta')
+        ->toContain("'/login'")->toContain('offline.html');
+});
+
+it('toda pantalla con sesión dice de quién es el equipo para leer las ventas guardadas', function () {
+    $this->actingAs($this->cajero)->get('/venta')->assertOk()
+        ->assertSee('<meta name="usuario-id" content="'.$this->cajero->id.'">', false);
+
+    auth()->logout();
+    $this->get('/login')->assertOk()->assertDontSee('usuario-id', false);
+});
+
+it('no se puede cerrar el turno mientras haya ventas guardadas sin internet en el equipo', function () {
+    $this->actingAs($this->cajero)->get('/caja')->assertOk()
+        ->assertSee('$store.sinInternet.pendientes', false)->assertSee('todavía no se envían al servidor', false);
+
+    $this->actingAs($this->cajero)->get(route('caja.turno', Turno::abiertoDe($this->cajero)))
+        ->assertOk()->assertSee('todavía no se envían al servidor', false);
+});
+
+it('el módulo avisa a las demás pantallas cuando cambian las ventas guardadas', function () {
+    $modulo = file_get_contents(resource_path('js/sin-internet.js'));
+    $app = file_get_contents(resource_path('js/app.js'));
+
+    expect($modulo)->toContain('export function registrarSinInternet')->toContain("'pdv-ventas-guardadas'")
+        ->and($app)->toContain('registrarSinInternet(window.Alpine)')->toContain('olvidar-venta');
 });

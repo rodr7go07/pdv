@@ -130,6 +130,9 @@ new #[Layout('layouts.app')] class extends Component
             <x-modal nombre="cerrar-turno" titulo="Cerrar turno">
                 <form wire:submit="cerrar" wire:confirm="¿Cerrar el turno? Esta acción no se puede deshacer." class="space-y-5">
                     <p class="text-sm text-anil-800">Escribe el efectivo que se contó en el cajón.</p>
+                    <x-alerta tono="aviso" x-data x-show="$store.sinInternet.pendientes > 0" x-cloak>
+                        Hay <span x-text="$store.sinInternet.pendientes"></span> venta(s) cobrada(s) sin internet en este equipo que todavía no se envían al servidor. Abre Venta con internet y espera a que se envíen: el corte debe incluirlas.
+                    </x-alerta>
                     <div>
                         <x-input-label for="contado_t" value="Efectivo contado" />
                         <x-text-input wire:model="contado" id="contado_t" type="text" inputmode="decimal" class="font-mono text-2xl" required autocomplete="off" />
@@ -141,7 +144,7 @@ new #[Layout('layouts.app')] class extends Component
                     </div>
                     <div class="flex justify-end gap-3">
                         <x-secondary-button x-on:click="$dispatch('cerrar-modal')">Todavía no</x-secondary-button>
-                        <x-primary-button>Cerrar turno</x-primary-button>
+                        <x-primary-button x-data x-bind:disabled="$store.sinInternet.pendientes > 0">Cerrar turno</x-primary-button>
                     </div>
                 </form>
             </x-modal>

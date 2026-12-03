@@ -237,9 +237,16 @@ export function siguienteFolioProvisional(cajaId, serie) {
     }));
 }
 
-export const guardarVenta = (venta) => transaccion('cola', 'readwrite', ({ cola }) => { cola.put(venta); });
+/** Avisa a las demás pestañas y pantallas (por ejemplo, la de cerrar turno) que la lista de ventas guardadas cambió. */
+const canal = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('pdv-ventas-guardadas');
+const avisarCambio = () => {
+    canal?.postMessage('cambio');
+    window.dispatchEvent(new CustomEvent('pdv-ventas-guardadas'));
+};
 
-export const quitarVenta = (uuid) => transaccion('cola', 'readwrite', ({ cola }) => { cola.delete(uuid); });
+export const guardarVenta = (venta) => transaccion('cola', 'readwrite', ({ cola }) => { cola.put(venta); }).then(avisarCambio);
+
+export const quitarVenta = (uuid) => transaccion('cola', 'readwrite', ({ cola }) => { cola.delete(uuid); }).then(avisarCambio);
 
 export async function actualizarVenta(uuid, cambios) {
     const actual = await leerUno('cola', uuid);
@@ -323,4 +330,36 @@ export async function enviarVentas({ usuarioId, url, csrf }) {
     }
 
     return correr();
+}
+
+// ─── Aviso para otras pantallas ─────────────────────────────────────────────────
+
+/**
+ * `$store.sinInternet.pendientes`: cuántas ventas guardadas sin enviar hay en este equipo para quien tiene la sesión
+ * abierta (con error o por enviar). La pantalla de cerrar turno lo usa: el corte debe incluirlas, así que no se cierra
+ * hasta que se envíen.
+ */
+export function registrarSinInternet(Alpine) {
+    Alpine.store('sinInternet', {
+        pendientes: 0,
+
+        init() {
+            const recontar = () => this.contar();
+            canal?.addEventListener('message', recontar);
+            window.addEventListener('pdv-ventas-guardadas', recontar);
+            document.addEventListener('livewire:navigated', recontar);
+            recontar();
+        },
+
+        async contar() {
+            const usuario = Number(document.querySelector('meta[name="usuario-id"]')?.content);
+            if (!usuario) { this.pendientes = 0; return; }
+
+            try {
+                this.pendientes = (await ventasGuardadas(usuario)).length;
+            } catch {
+                this.pendientes = 0; // sin almacenamiento en el equipo: no hay ventas guardadas
+            }
+        },
+    });
 }

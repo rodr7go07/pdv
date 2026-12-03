@@ -102,6 +102,32 @@ const comprobar = (nombre, ok, detalle = '') => {
     await p.waitForTimeout(1500);
     comprobar('la venta enviada aparece en Ventas con folio definitivo', (await p.locator('body').innerText()).match(/\bA-\d{6}\b/) !== null);
 
+    // 8) Recargar la caja sin red: el service worker entrega la última copia de la pantalla y todo sigue funcionando.
+    await p.goto(`${url}/venta`);
+    await p.waitForTimeout(1000);
+    await campo.fill(codigoA);
+    await campo.press('Enter');
+    comprobar('con internet vuelve a agregarse el artículo antes de recargar', await esperar(async () => (await caja()).lineas === 1, 8000));
+    const copiaLista = await esperar(() => datos(async () => {
+        for (const nombre of await caches.keys()) {
+            if (nombre.endsWith('-venta') && await (await caches.open(nombre)).match('/venta')) return true;
+        }
+        return false;
+    }), 30000);
+    comprobar('el service worker guardó la pantalla de Venta', copiaLista);
+
+    await contexto.setOffline(true);
+    await p.reload();
+    await p.waitForTimeout(1500);
+    const sinRed = await esperar(async () => { try { return (await caja()).modoLocal === true; } catch { return false; } }, 15000);
+    comprobar('recargar la caja sin internet abre la pantalla de Venta', sinRed);
+    if (sinRed) {
+        const estado = await caja();
+        comprobar('tras recargar sin internet el catálogo guardado sigue disponible', estado.catalogoListo && estado.catalogo > 0, `artículos: ${estado.catalogo}`);
+        comprobar('tras recargar sin internet la venta empezada sigue en pantalla', estado.lineas === 1, `renglones: ${estado.lineas}`);
+    }
+    await contexto.setOffline(false);
+
     comprobar('sin errores de JavaScript en la página', errores.length === 0, errores.join(' | '));
 
     await navegador.close();

@@ -10,6 +10,7 @@ use App\Models\Articulo;
 use App\Models\Caja;
 use App\Models\Cliente;
 use App\Models\Configuracion;
+use App\Models\HistorialPrecio;
 use App\Models\Impuesto;
 use App\Models\Turno;
 use App\Models\User;
@@ -46,15 +47,19 @@ class RegistrarVenta
      * @param  list<array{articulo_id: int|string, cantidad: string, descuento_tipo?: ?string, descuento_valor?: ?string}>  $lineas
      * @param  list<array{forma: string, monto: string, referencia?: ?string}>  $pagos
      * @param  array{tipo?: ?string, valor?: ?string}  $descuentoGlobal
+     * @param  ?DatosDiferida  $diferida  venta cobrada sin internet (decisión 95): cada línea trae el `precio` que mostró la caja
      *
      * @throws ValidationException
      */
-    public function __invoke(Caja $caja, User $usuario, array $lineas, array $pagos, array $descuentoGlobal = [], int $lista = 1, ?Cliente $cliente = null): Venta
+    public function __invoke(Caja $caja, User $usuario, array $lineas, array $pagos, array $descuentoGlobal = [], int $lista = 1, ?Cliente $cliente = null, ?DatosDiferida $diferida = null): Venta
     {
         $this->autorizar($usuario, $lineas, $descuentoGlobal);
-        $this->validar($caja, $lineas, $pagos, $descuentoGlobal, $lista);
+        $this->validar($caja, $lineas, $pagos, $descuentoGlobal, $lista, $diferida);
 
-        return DB::transaction(function () use ($caja, $usuario, $lineas, $pagos, $descuentoGlobal, $lista, $cliente) {
+        return DB::transaction(function () use ($caja, $usuario, $lineas, $pagos, $descuentoGlobal, $lista, $cliente, $diferida) {
+            /** @var list<string> $diferencias avisos para el supervisor (solo ventas diferidas) */
+            $diferencias = [];
+
             // Solo se vende con el turno propio abierto en esa caja (o el de la caja compartida donde el usuario está
             // asignado); se bloquea para que no se cierre a medio cobro. La venta guarda quién vendió.
             $turno = Turno::query()->abiertos()->disponiblesPara($usuario)
@@ -81,11 +86,16 @@ class RegistrarVenta
 
             // Bloqueo en orden fijo para que dos ventas simultáneas no se crucen.
             $ids = collect($lineas)->pluck('articulo_id')->map(fn ($id) => (int) $id)->unique()->sort()->values();
-            $articulos = Articulo::query()->with(['impuestos', 'unidad'])->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $articulos = Articulo::query()->with(['impuestos', 'unidad'])->when($diferida, fn ($q) => $q->withTrashed())
+                ->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
-            $this->validarArticulos($articulos, $lineas);
+            $this->validarArticulos($articulos, $lineas, $diferida !== null);
 
-            $entrada = $this->entradaCalculo($articulos, $lineas, $lista);
+            // Venta diferida: se respetan los precios que la caja mostró (el cliente ya pagó con ellos) y lo que
+            // difiera de lo vigente queda anotado para el supervisor.
+            $precios = $diferida ? $this->preciosDiferidos($articulos, $lineas, $lista, $usuario, $diferida, $diferencias) : null;
+
+            $entrada = $this->entradaCalculo($articulos, $lineas, $lista, $precios);
 
             $calculo = CalculadoraVenta::calcular($entrada, [
                 'tipo' => $descuentoGlobal['tipo'] ?? null,
@@ -101,11 +111,22 @@ class RegistrarVenta
             [$pagosAplicados, $recibido, $cambio, $credito] = $this->resolverPagos($pagos, $total);
             $this->validarCredito($cliente, $credito);
 
-            $this->validarExistencias($articulos, $lineas);
+            if ($diferida) {
+                // La mercancía ya salió: no se rechaza por existencia; se vende y se avisa (la existencia puede quedar negativa).
+                foreach ($this->sinExistenciaSuficiente($articulos, $lineas) as ['articulo' => $a, 'pedido' => $pedido]) {
+                    $diferencias[] = "Se vendió «{$a->descripcion}» sin existencia suficiente: había ".Numero::cantidad($a->existencia).' y se vendieron '.Numero::cantidad((string) $pedido).'.';
+                }
+
+                if ($diferida->vendidaEn->lt($turno->abierto_at)) {
+                    $diferencias[] = 'Se cobró antes de abrir este turno (a las '.$diferida->vendidaEn->format('d/m/Y H:i').'); entra en el turno abierto al enviarla.';
+                }
+            } else {
+                $this->validarExistencias($articulos, $lineas);
+            }
 
             $numero = Folios::siguiente($caja->serie);
 
-            $venta = Venta::query()->create([
+            $venta = new Venta([
                 'serie' => $caja->serie,
                 'numero' => $numero,
                 'folio' => Folios::formato($caja->serie, $numero),
@@ -122,7 +143,19 @@ class RegistrarVenta
                 'total' => $calculo['total'],
                 'efectivo_recibido' => (string) $recibido,
                 'cambio' => (string) $cambio,
+                'uuid' => $diferida?->uuid,
+                'origen' => $diferida ? 'diferida' : 'caja',
+                'vendida_en' => $diferida?->vendidaEn,
+                'folio_provisional' => $diferida?->folioProvisional,
+                'diferencias' => $diferencias ?: null,
             ]);
+
+            // Una venta diferida cuenta en el día en que se cobró, no en el que se envió (reportes y cortes por fecha).
+            if ($diferida) {
+                $venta->created_at = $diferida->vendidaEn;
+            }
+
+            $venta->save();
 
             foreach ($lineas as $i => $l) {
                 $a = $articulos[(int) $l['articulo_id']];
@@ -202,15 +235,16 @@ class RegistrarVenta
     /**
      * @param  Collection<int, Articulo>  $articulos
      * @param  list<array<string, mixed>>  $lineas
+     * @param  ?list<string>  $precios  precio de cada línea cuando no es el vigente (ventas diferidas)
      * @return list<array<string, mixed>>
      */
-    private function entradaCalculo($articulos, array $lineas, int $lista): array
+    private function entradaCalculo($articulos, array $lineas, int $lista, ?array $precios = null): array
     {
         $entrada = [];
 
         foreach ($lineas as $i => $l) {
             $a = $articulos[(int) $l['articulo_id']];
-            $precio = $this->precio($a, $lista);
+            $precio = $precios[$i] ?? $this->precio($a, $lista);
             $cantidad = BigDecimal::of(trim((string) $l['cantidad']))->toScale(3, RoundingMode::HalfUp);
             $entrada[] = [
                 'precio' => $precio,
@@ -224,6 +258,57 @@ class RegistrarVenta
         }
 
         return $entrada;
+    }
+
+    /**
+     * Precios de una venta cobrada sin internet: son los que mostró la caja con el catálogo que tenía guardado. Si
+     * difieren de los vigentes se respetan (el cliente ya pagó con ellos) y se anotan; pero cobrar de MENOS que el
+     * precio vigente es un descuento: solo se acepta si quien vende puede dar descuentos o si el artículo tuvo ese
+     * precio hace poco (el dueño lo subió después de que la caja bajó el catálogo).
+     *
+     * @param  Collection<int, Articulo>  $articulos
+     * @param  list<array<string, mixed>>  $lineas
+     * @param  list<string>  $diferencias
+     * @return list<string>
+     *
+     * @throws ValidationException
+     */
+    private function preciosDiferidos($articulos, array $lineas, int $lista, User $usuario, DatosDiferida $diferida, array &$diferencias): array
+    {
+        $precios = [];
+
+        foreach ($lineas as $i => $l) {
+            $a = $articulos[(int) $l['articulo_id']];
+            $cobrado = BigDecimal::of((string) $l['precio'])->toScale(2, RoundingMode::HalfUp);
+            $vigente = BigDecimal::of($this->precio($a, $lista))->toScale(2, RoundingMode::HalfUp);
+
+            if (! $cobrado->isEqualTo($vigente)) {
+                if ($cobrado->isLessThan($vigente) && ! $usuario->can('ventas.descuento') && ! $this->tuvoEsePrecio($a, $lista, $cobrado, $diferida)) {
+                    throw ValidationException::withMessages(["lineas.$i.precio" => "El precio de «{$a->descripcion}» no coincide con el vigente (\${$vigente}) y no tienes permiso para dar descuentos."]);
+                }
+
+                $diferencias[] = "«{$a->descripcion}» se cobró a \${$cobrado} y el precio vigente es \${$vigente}.";
+            }
+
+            $precios[$i] = (string) $cobrado;
+        }
+
+        return $precios;
+    }
+
+    /** ¿El artículo cambió de ese precio en la semana anterior a la venta o después de ella? */
+    private function tuvoEsePrecio(Articulo $a, int $lista, BigDecimal $precio, DatosDiferida $diferida): bool
+    {
+        return HistorialPrecio::query()
+            ->where('articulo_id', $a->id)
+            ->where('campo', match ($lista) {
+                2 => 'precio_2',
+                3 => 'precio_3',
+                default => 'precio_1',
+            })
+            ->where('valor_anterior', (string) $precio)
+            ->where('created_at', '>=', $diferida->vendidaEn->subDays(7))
+            ->exists();
     }
 
     /**
@@ -274,19 +359,26 @@ class RegistrarVenta
      *
      * @throws ValidationException
      */
-    private function validar(Caja $caja, array $lineas, array $pagos, array $descuentoGlobal, int $lista): void
+    private function validar(Caja $caja, array $lineas, array $pagos, array $descuentoGlobal, int $lista, ?DatosDiferida $diferida = null): void
     {
         if (! $caja->activa || $caja->trashed()) {
             throw ValidationException::withMessages(['caja' => 'Esta caja está desactivada.']);
         }
 
-        $this->validarLineas($lineas, $descuentoGlobal, $lista);
+        $this->validarLineas($lineas, $descuentoGlobal, $lista, $diferida !== null);
+
+        if ($diferida) {
+            $this->validarDiferida($lineas, $diferida);
+        }
+
+        // Sin internet no se puede comprobar el saldo de un cliente: lo diferido nunca es a crédito.
+        $formas = $diferida ? array_values(array_diff(FormaPago::valores(), [FormaPago::Credito->value])) : FormaPago::valores();
 
         Validator::make(
             ['pagos' => $pagos],
             [
                 'pagos' => ['required', 'array', 'min:1', 'max:6'],
-                'pagos.*.forma' => ['required', Rule::in(FormaPago::valores())],
+                'pagos.*.forma' => ['required', Rule::in($formas)],
                 'pagos.*.monto' => ['required', 'numeric', 'gt:0', 'max:99999999'],
                 'pagos.*.referencia' => ['nullable', 'string', 'max:60'],
             ],
@@ -304,17 +396,41 @@ class RegistrarVenta
 
     /**
      * @param  list<array<string, mixed>>  $lineas
+     *
+     * @throws ValidationException
+     */
+    private function validarDiferida(array $lineas, DatosDiferida $diferida): void
+    {
+        Validator::make(
+            ['lineas' => $lineas],
+            ['lineas.*.precio' => ['required', 'numeric', 'min:0', 'max:99999999']],
+            ['lineas.*.precio.required' => 'Falta el precio con el que se cobró un artículo.'],
+        )->validate();
+
+        // Un margen de unos minutos por si el reloj del equipo va adelantado.
+        if ($diferida->vendidaEn->gt(now()->addMinutes(5))) {
+            throw ValidationException::withMessages(['vendida_en' => 'La fecha de la venta está en el futuro: revisa la hora del equipo.']);
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lineas
      * @param  array<string, mixed>  $descuentoGlobal
      *
      * @throws ValidationException
      */
-    private function validarLineas(array $lineas, array $descuentoGlobal, int $lista): void
+    private function validarLineas(array $lineas, array $descuentoGlobal, int $lista, bool $diferida = false): void
     {
+        // Una venta diferida ya ocurrió: el artículo pudo desactivarse o borrarse mientras la caja no tenía internet.
+        $existe = $diferida
+            ? Rule::exists('articulos', 'id')
+            : Rule::exists('articulos', 'id')->whereNull('deleted_at')->where('activo', true);
+
         Validator::make(
             ['lineas' => $lineas, 'descuento_global' => $descuentoGlobal, 'lista' => $lista],
             [
                 'lineas' => ['required', 'array', 'min:1', 'max:300'],
-                'lineas.*.articulo_id' => ['required', Rule::exists('articulos', 'id')->whereNull('deleted_at')->where('activo', true)],
+                'lineas.*.articulo_id' => ['required', $existe],
                 'lineas.*.cantidad' => ['required', 'numeric', 'gt:0', 'max:999999'],
                 'lineas.*.descuento_tipo' => ['nullable', Rule::in(['pct', 'monto'])],
                 'lineas.*.descuento_valor' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
@@ -348,12 +464,12 @@ class RegistrarVenta
     }
 
     /** @param  Collection<int, Articulo>  $articulos */
-    private function validarArticulos($articulos, array $lineas): void
+    private function validarArticulos($articulos, array $lineas, bool $diferida = false): void
     {
         foreach ($lineas as $i => $l) {
             $a = $articulos[(int) $l['articulo_id']] ?? null;
 
-            if (! $a || ! $a->activo) {
+            if (! $a || (! $diferida && ! $a->activo)) {
                 throw ValidationException::withMessages(["lineas.$i.articulo_id" => 'Uno de los artículos ya no está disponible.']);
             }
 
@@ -374,21 +490,38 @@ class RegistrarVenta
             return;
         }
 
+        foreach ($this->sinExistenciaSuficiente($articulos, $lineas) as ['articulo' => $a]) {
+            throw ValidationException::withMessages([
+                'existencia' => "No hay suficiente existencia de «{$a->descripcion}» (hay ".Numero::cantidad($a->existencia).').',
+            ]);
+        }
+    }
+
+    /**
+     * Artículos con inventario cuya existencia no alcanza para lo pedido (las líneas del mismo artículo se suman).
+     *
+     * @param  Collection<int, Articulo>  $articulos
+     * @param  list<array<string, mixed>>  $lineas
+     * @return list<array{articulo: Articulo, pedido: BigDecimal}>
+     */
+    private function sinExistenciaSuficiente($articulos, array $lineas): array
+    {
         $pedido = [];
         foreach ($lineas as $l) {
             $id = (int) $l['articulo_id'];
             $pedido[$id] = ($pedido[$id] ?? BigDecimal::zero())->plus(trim((string) $l['cantidad']));
         }
 
+        $faltantes = [];
         foreach ($pedido as $id => $cantidad) {
             $a = $articulos[$id];
 
             if ($a->inventariable && BigDecimal::of((string) $a->existencia)->isLessThan($cantidad)) {
-                throw ValidationException::withMessages([
-                    'existencia' => "No hay suficiente existencia de «{$a->descripcion}» (hay ".Numero::cantidad($a->existencia).').',
-                ]);
+                $faltantes[] = ['articulo' => $a, 'pedido' => $cantidad];
             }
         }
+
+        return $faltantes;
     }
 
     private function precio(Articulo $articulo, int $lista): string

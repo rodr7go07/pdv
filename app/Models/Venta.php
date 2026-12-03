@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'serie', 'numero', 'folio', 'caja_id', 'turno_id', 'user_id', 'cliente_id', 'estado', 'lista_precios',
     'subtotal', 'descuento', 'descuento_efectivo', 'impuestos', 'total', 'efectivo_recibido', 'cambio',
     'cancelada_at', 'cancelada_por', 'autorizada_por', 'motivo_cancelacion',
+    'uuid', 'origen', 'vendida_en', 'folio_provisional', 'diferencias',
 ])]
 class Venta extends Model
 {
@@ -27,7 +28,15 @@ class Venta extends Model
             'cambio' => 'decimal:2',
             'descuento_efectivo' => 'boolean',
             'cancelada_at' => 'datetime',
+            'vendida_en' => 'datetime',
+            'diferencias' => 'array',
         ];
+    }
+
+    /** Cobrada sin internet y enviada después. */
+    public function esDiferida(): bool
+    {
+        return $this->origen === 'diferida';
     }
 
     public function caja(): BelongsTo

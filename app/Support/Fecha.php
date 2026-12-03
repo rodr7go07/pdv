@@ -42,4 +42,20 @@ final class Fecha
     {
         return self::dia($valor)?->endOfDay();
     }
+
+    /** Un momento exacto (ISO 8601, como lo manda el navegador) en la zona horaria de la app; nulo si no es válido. */
+    public static function momento(?string $valor): ?CarbonImmutable
+    {
+        $valor = trim((string) $valor);
+
+        if ($valor === '' || mb_strlen($valor) > 40 || ! preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/', $valor)) {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($valor)->setTimezone(config('app.timezone'));
+        } catch (Throwable) {
+            return null;
+        }
+    }
 }

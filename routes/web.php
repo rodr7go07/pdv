@@ -8,6 +8,7 @@ use App\Http\Controllers\EstadoCuentaController;
 use App\Http\Controllers\ExistenciasImpresionController;
 use App\Http\Controllers\ImpresionesCajaController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PosSincronizacionController;
 use App\Http\Controllers\ReporteExportController;
 use App\Http\Controllers\SugerenciaCompraExportController;
 use App\Http\Controllers\VentaTicketController;
@@ -46,6 +47,10 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('venta/buscar', [PosController::class, 'buscar'])->middleware('can:ventas.cobrar')->name('pos.buscar');
     Route::get('venta/por-ids', [PosController::class, 'porIds'])->middleware('can:ventas.cobrar')->name('pos.por-ids');
     Route::get('venta/rapidos', [PosController::class, 'rapidos'])->middleware('can:ventas.cobrar')->name('pos.rapidos');
+
+    // Venta sin internet (decisión 95): catálogo para guardar en la caja y recepción de las ventas cobradas sin red.
+    Route::get('venta/catalogo', [PosController::class, 'catalogo'])->middleware('can:ventas.cobrar')->name('pos.catalogo');
+    Route::post('venta/sincronizar', PosSincronizacionController::class)->middleware(['can:ventas.cobrar', 'throttle:240,1'])->name('pos.sincronizar');
 
     // Pedidos de impresión en caja (los atiende la pantalla de Venta de la caja con turno abierto)
     Route::middleware('can:ventas.cobrar')->prefix('venta/impresiones')->name('impresiones.')->group(function () {

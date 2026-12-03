@@ -6,6 +6,8 @@ use App\Actions\Escaneos\RegistrarEscaneo;
 use App\Enums\MedioEscaneo;
 use App\Enums\OrigenEscaneo;
 use App\Models\Articulo;
+use App\Models\Impuesto;
+use App\Support\Fecha;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +77,44 @@ class PosController extends Controller
 
         return response()->json([
             'articulos' => $articulos->map(fn (Articulo $a) => $this->formato($a) + ['imagen' => $a->imagenUrl()])->all(),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Catálogo para vender sin internet (decisión 95): la caja lo guarda en el navegador y lo mantiene al día.
+     *
+     * Sin `desde` entrega todos los artículos activos; con `desde` (la hora `ahora` de la descarga anterior) solo
+     * los que cambiaron desde entonces, incluidos los desactivados o eliminados (`activo` / `eliminado`) para que
+     * la caja los quite. Va en páginas por id: se pide `despues=<ultimo id>` mientras `siguiente` no sea nulo.
+     */
+    public function catalogo(Request $request): JsonResponse
+    {
+        $desde = is_string($request->query('desde')) ? Fecha::momento($request->query('desde')) : null;
+        $despues = is_string($request->query('despues')) && ctype_digit($request->query('despues')) ? (int) $request->query('despues') : 0;
+        $limite = 1000;
+
+        $filas = Articulo::query()
+            ->when($desde, fn ($q) => $q->withTrashed()->where('articulos.updated_at', '>=', $desde))
+            ->when(! $desde, fn ($q) => $q->activos())
+            ->with(['unidad', 'impuestos', 'clavesAlternas'])
+            ->where('articulos.id', '>', $despues)
+            ->orderBy('articulos.id')
+            ->limit($limite + 1)
+            ->get();
+
+        $hayMas = $filas->count() > $limite;
+        $pagina = $filas->take($limite);
+
+        return response()->json([
+            'ahora' => now()->toIso8601String(),
+            'siguiente' => $hayMas ? $pagina->last()->id : null,
+            'articulos' => $pagina->map(fn (Articulo $a) => self::articuloJson($a) + [
+                'claves' => $a->clavesAlternas->pluck('clave')->all(),
+                'impuestos' => $a->impuestos->map(fn (Impuesto $i) => ['nombre' => $i->nombre, 'tasa' => $i->tasaAplicable()])->all(),
+                'tasa' => $a->tasaImpuestos(),
+                'activo' => (bool) $a->activo,
+                'eliminado' => $a->trashed(),
+            ])->values()->all(),
         ])->header('Cache-Control', 'no-store');
     }
 

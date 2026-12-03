@@ -116,7 +116,7 @@ it('el módulo de venta sin internet existe y la caja lo carga', function () {
 it('el service worker guarda la pantalla de Venta para abrirla sin internet y la olvida al cerrar sesión', function () {
     $sw = file_get_contents(public_path('sw.js'));
 
-    expect($sw)->toContain("'/venta'")->toContain('x-data="pos("')->toContain('calentar-venta')->toContain('olvidar-venta')
+    expect($sw)->toContain("'/venta'")->toContain('x-data="pos(')->toContain('calentar-venta')->toContain('olvidar-venta')
         ->toContain("'/login'")->toContain('offline.html');
 });
 

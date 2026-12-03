@@ -30,15 +30,15 @@ beforeEach(function () {
         'departamento_id' => Departamento::factory()->create()->id, 'unidad_medida_id' => UnidadMedida::factory()->create()->id,
     ]);
 
-    $enviar = fn (array $cantidad) => app(SincronizarVentaDiferida::class)($this->vendedor, [
+    $enviar = fn (string $cantidad) => app(SincronizarVentaDiferida::class)($this->vendedor, [
         'uuid' => (string) Str::uuid(), 'caja_id' => $this->caja->id, 'vendida_en' => now()->subHour()->toIso8601String(),
         'folio_provisional' => 'P-A-000001',
-        'lineas' => [['articulo_id' => $this->leche->id, 'cantidad' => $cantidad[0], 'precio' => '25.00']],
+        'lineas' => [['articulo_id' => $this->leche->id, 'cantidad' => $cantidad, 'precio' => '25.00']],
         'pagos' => [['forma' => 'efectivo', 'monto' => '100']],
     ])['venta'];
 
-    $this->conAviso = $enviar(['2']);       // pide 2 y hay 1: sin existencia suficiente
-    $this->limpia = $enviar(['1']);          // ya no queda nada, pero esta anota aviso también…
+    $this->conAviso = $enviar('2');       // pide 2 y hay 1: sin existencia suficiente
+    $this->limpia = $enviar('1');          // ya no queda nada, pero esta anota aviso también…
     $this->limpia->forceFill(['diferencias' => null])->save(); // …así que se deja sin avisos para el contraste
 });
 

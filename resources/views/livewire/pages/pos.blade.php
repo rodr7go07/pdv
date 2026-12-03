@@ -82,6 +82,11 @@ new #[Layout('layouts.pos')] class extends Component
             'cajaId' => $this->cajaId,
             'serie' => $this->caja?->serie,
             'usuarioId' => auth()->id(),
+            'usuarioNombre' => auth()->user()->name,
+            'tienda' => Configuracion::actual()->nombre_tienda,
+            'cajaNombre' => $this->caja?->nombre,
+            'anchoPapel' => $this->caja?->ancho_papel ?? 58,
+            'formasPago' => collect(\App\Enums\FormaPago::cases())->mapWithKeys(fn ($f) => [$f->value => $f->etiqueta()])->all(),
             'lista' => 1,
             // Direcciones relativas (sin dominio): detrás de un túnel o proxy el dominio y el https pueden no coincidir y el navegador bloquearía las consultas.
             'urlBuscar' => route('pos.buscar', absolute: false),
@@ -915,8 +920,12 @@ new #[Layout('layouts.pos')] class extends Component
                                     <p class="text-xs text-anil-600" x-text="v.hora + ' · ' + dinero(v.total)"></p>
                                     <p x-show="v.estado === 'error'" x-text="v.error" class="mt-1 text-xs font-medium text-peligro"></p>
                                 </div>
-                                <button type="button" x-show="v.estado === 'error'" x-on:click="reintentarVentaLocal(v.uuid)" class="min-h-10 shrink-0 rounded-lg bg-fuerte px-3 text-sm font-semibold text-white active:opacity-80">Reintentar</button>
-                                <span x-show="v.estado !== 'error'" class="shrink-0 pt-0.5 text-xs font-semibold text-anil-600" x-text="ventasLocales.enviando ? 'Enviando…' : 'Por enviar'"></span>
+                                <div class="flex shrink-0 flex-col items-end gap-1.5">
+                                    <span x-show="v.estado !== 'error'" class="pt-0.5 text-xs font-semibold text-anil-600" x-text="ventasLocales.enviando ? 'Enviando…' : 'Por enviar'"></span>
+                                    <button type="button" x-show="v.estado === 'error'" x-on:click="reintentarVentaLocal(v.uuid)" class="min-h-10 rounded-lg bg-fuerte px-3 text-sm font-semibold text-white active:opacity-80">Reintentar</button>
+                                    <button type="button" x-show="v.ticket" x-on:click="imprimirTicketProvisional(v.ticket)" class="min-h-9 rounded-lg border border-anil-200 px-3 text-xs font-semibold text-anil-800 hover:bg-anil-50">Ticket provisional</button>
+                                    <button type="button" x-show="v.estado === 'error'" x-on:click="descartarVentaLocal(v.uuid)" class="min-h-9 text-xs font-semibold text-peligro underline">Descartar</button>
+                                </div>
                             </li>
                         </template>
                         <li x-show="!ventasLocales.lista.length" class="px-5 py-10 text-center text-sm text-anil-700">No hay ventas por enviar.</li>
@@ -1088,6 +1097,7 @@ new #[Layout('layouts.pos')] class extends Component
                 <div class="mt-5 grid gap-2">
                     <x-primary-button type="button" x-on:click="nuevaVenta()" class="w-full">Nueva venta <span class="font-mono text-xs opacity-80">Enter</span></x-primary-button>
                     {{-- El ticket sale del servidor: sin internet queda para cuando se envíe la venta --}}
+                    <x-secondary-button x-show="exito?.local" x-cloak x-on:click="imprimirTicketProvisional(exito.ticket)" class="w-full"><x-phosphor-printer-bold class="size-4" /> Imprimir ticket provisional</x-secondary-button>
                     <div x-show="!exito?.local" class="grid gap-2">
                     <x-secondary-button x-on:click="imprimirTicket(exito.id)" x-bind:aria-busy="impresionTicket === 'imprimiendo'"
                                         x-bind:class="impresionTicket === 'listo' && '!border-emerald-300 !bg-emerald-50 !text-emerald-800'" class="w-full">

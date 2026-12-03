@@ -8,9 +8,10 @@
 import { camaraDisponible, iniciarLector } from './camara';
 import { compartirTicket, compartirTicketPdf } from './compartir';
 import { impresoraBt } from './impresora-bt';
+import { imprimirTicketProvisional as imprimirProvisional } from './ticket-provisional';
 import {
     actualizarCatalogo, actualizarVenta, buscarLocal, cargarCatalogo, enviarVentas, guardarVenta, infoCatalogo,
-    nuevoUuid, siguienteFolioProvisional, ventasGuardadas,
+    nuevoUuid, quitarVenta, siguienteFolioProvisional, ventasGuardadas,
 } from './sin-internet';
 
 const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
@@ -226,6 +227,7 @@ export function registrarPos(Alpine) {
                     hora: new Date(v.creada).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
                     estado: v.estado,
                     error: v.error,
+                    ticket: v.ticket ?? null,
                 }));
             } catch { /* sin almacenamiento en este equipo: no hay ventas guardadas que mostrar */ }
         },
@@ -259,6 +261,27 @@ export function registrarPos(Alpine) {
         async abrirVentasLocales() {
             await this.refrescarVentasLocales();
             this.modal = 'envios';
+        },
+
+        /**
+         * Quita del equipo una venta que el servidor rechazó y que nadie podrá corregir. Es irreversible y la venta NO queda
+         * en el sistema, por eso se pide confirmar con el texto completo.
+         */
+        async descartarVentaLocal(uuid) {
+            const venta = this.ventasLocales.lista.find((v) => v.uuid === uuid);
+            if (!venta || venta.estado !== 'error') return;
+            if (!window.confirm(`¿Descartar la venta ${venta.folio} por ${this.dinero(venta.total)}?\n\nNO se registrará en el sistema: avisa a tu supervisor para registrarla a mano si ya se cobró. No se puede deshacer.`)) return;
+
+            await quitarVenta(uuid);
+            await this.refrescarVentasLocales();
+            this.avisar(`Venta ${venta.folio} descartada de este equipo.`, 'info', 6000);
+        },
+
+        /** Imprime el ticket provisional (armado aquí, sin servidor) de una venta guardada sin internet. */
+        async imprimirTicketProvisional(ticket) {
+            if (!ticket) return;
+            const ok = await imprimirProvisional(ticket);
+            this.avisar(ok ? 'Ticket provisional enviado a imprimir.' : 'No se pudo imprimir el ticket provisional.', ok ? 'ok' : 'error', 5000);
         },
 
         async reintentarVentaLocal(uuid) {
@@ -1329,6 +1352,18 @@ export function registrarPos(Alpine) {
                 const recibido = this.efectivoRecibido;
                 const cambio = this.cambio;
                 const lineas = this.payload().map((l, i) => ({ ...l, precio: (this.precioCents(this.lineas[i]) / 100).toFixed(2) }));
+                const ahora = new Date();
+                // Lo necesario para armar el ticket provisional (el definitivo lo da el servidor al recibir la venta).
+                const ticket = {
+                    tienda: this.cfg.tienda, caja: this.cfg.cajaNombre, cajero: this.cfg.usuarioNombre, ancho: this.cfg.anchoPapel,
+                    fecha: ahora.toISOString(), folio, total, cambio,
+                    descuento: this.descuentoTotal,
+                    lineas: this.lineas.map((l) => ({
+                        descripcion: l.descripcion, cantidad: this.cantidadTexto(l), unidad: l.unidad,
+                        precio: this.precioCents(l), importe: this.brutoLinea(l),
+                    })),
+                    pagos: pagos.map((p) => ({ etiqueta: this.cfg.formasPago?.[p.forma] ?? p.forma, monto: aCentavos(p.monto) })),
+                };
 
                 await guardarVenta({
                     uuid: this.cobro.uuid,
@@ -1339,6 +1374,7 @@ export function registrarPos(Alpine) {
                     intentos: 0,
                     error: null,
                     resumen: { folio, totalCentavos: total, piezas: this.piezas, renglones: this.lineas.length },
+                    ticket,
                     datos: {
                         uuid: this.cobro.uuid,
                         caja_id: this.cfg.cajaId,
@@ -1351,7 +1387,7 @@ export function registrarPos(Alpine) {
                     },
                 });
 
-                this.exito = { ok: true, local: true, id: null, folio, total: (total / 100).toFixed(2), recibido: (recibido / 100).toFixed(2), cambio: (cambio / 100).toFixed(2) };
+                this.exito = { ok: true, local: true, id: null, folio, ticket, total: (total / 100).toFixed(2), recibido: (recibido / 100).toFixed(2), cambio: (cambio / 100).toFixed(2) };
                 this.limpiarVenta();
                 this.modal = 'exito';
                 await this.refrescarVentasLocales();

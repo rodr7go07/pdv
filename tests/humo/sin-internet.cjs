@@ -85,6 +85,7 @@ const comprobar = (nombre, ok, detalle = '') => {
     await p.keyboard.press('Enter');
     comprobar('confirmar el cobro guarda la venta', await visible(p.locator('h2:has-text("Venta guardada")')));
     comprobar('la venta queda en la lista de guardadas', await esperar(async () => (await caja()).guardadas === 1, 5000));
+    comprobar('sin internet se ofrece el ticket provisional', await visible(p.getByRole('button', { name: /Imprimir ticket provisional/ })));
     comprobar('sin internet no se ofrece el ticket del servidor', !(await p.getByRole('button', { name: /Compartir PDF/ }).isVisible()));
     await p.keyboard.press('Enter'); // Nueva venta
     await p.waitForTimeout(400);

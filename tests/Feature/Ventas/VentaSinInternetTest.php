@@ -143,3 +143,14 @@ it('el módulo avisa a las demás pantallas cuando cambian las ventas guardadas'
     expect($modulo)->toContain('export function registrarSinInternet')->toContain("'pdv-ventas-guardadas'")
         ->and($app)->toContain('registrarSinInternet(window.Alpine)')->toContain('olvidar-venta');
 });
+
+it('la caja ofrece el ticket provisional y descartar una venta rechazada, con los datos para armarlo', function () {
+    $this->actingAs($this->cajero)->get('/venta')->assertOk()
+        ->assertSee('Imprimir ticket provisional', false)->assertSee('imprimirTicketProvisional(exito.ticket)', false)
+        ->assertSee('descartarVentaLocal(v.uuid)', false)
+        // datos del ticket que la pantalla manda a la caja: tienda, caja, quien atiende, ancho del papel y etiquetas de pago
+        ->assertSee('anchoPapel', false)->assertSee('formasPago', false)->assertSee('cajaNombre', false);
+
+    $js = file_get_contents(resource_path('js/ticket-provisional.js'));
+    expect($js)->toContain('export function htmlTicketProvisional')->toContain('TICKET PROVISIONAL')->toContain('folio definitivo');
+});

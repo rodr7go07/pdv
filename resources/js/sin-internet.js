@@ -137,7 +137,9 @@ export const infoCatalogo = async () => {
 export async function actualizarCatalogo(url, { completo = false } = {}) {
     await cargarCatalogo();
     const meta = await leerUno('meta', 'catalogo');
-    const desde = completo ? null : (meta?.desde ?? null);
+    // Las claves alternas, impuestos y unidades no siempre marcan el artículo como cambiado: una vez al día se baja todo.
+    const completoYa = completo || !meta?.completaEn || Date.now() - meta.completaEn > 24 * 3600 * 1000;
+    const desde = completoYa ? null : (meta?.desde ?? null);
     const vistos = new Set();
     let despues = null;
     let ahora = null;
@@ -173,6 +175,7 @@ export async function actualizarCatalogo(url, { completo = false } = {}) {
         clave: 'catalogo',
         desde: new Date(Date.parse(ahora) - 5000).toISOString(),
         descargadoEn: Date.now(),
+        completaEn: desde ? meta.completaEn : Date.now(),
     }));
 
     return catalogo.porId.size;
@@ -248,10 +251,11 @@ export const guardarVenta = (venta) => transaccion('cola', 'readwrite', ({ cola 
 
 export const quitarVenta = (uuid) => transaccion('cola', 'readwrite', ({ cola }) => { cola.delete(uuid); }).then(avisarCambio);
 
-export async function actualizarVenta(uuid, cambios) {
-    const actual = await leerUno('cola', uuid);
-    if (actual) await guardarVenta({ ...actual, ...cambios });
-}
+/** Cambia una venta guardada leyéndola y escribiéndola en la misma transacción (otra pestaña no se la pisa). */
+export const actualizarVenta = (uuid, cambios) => transaccion('cola', 'readwrite', ({ cola }) => {
+    const lectura = cola.get(uuid);
+    lectura.onsuccess = () => { if (lectura.result) cola.put({ ...lectura.result, ...cambios }); };
+}).then(avisarCambio);
 
 /** Las ventas pendientes de un usuario, de la más vieja a la más nueva. */
 export async function ventasGuardadas(usuarioId) {

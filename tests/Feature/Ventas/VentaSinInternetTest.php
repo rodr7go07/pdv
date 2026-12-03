@@ -154,3 +154,20 @@ it('la caja ofrece el ticket provisional y descartar una venta rechazada, con lo
     $js = file_get_contents(resource_path('js/ticket-provisional.js'));
     expect($js)->toContain('export function htmlTicketProvisional')->toContain('TICKET PROVISIONAL')->toContain('folio definitivo');
 });
+
+it('al editar solo las claves alternas el artículo llega al catálogo incremental de las cajas', function () {
+    $desde = now()->subMinute()->toIso8601String();
+    Articulo::whereKey($this->leche->id)->update(['updated_at' => now()->subDay()]);
+
+    app(\App\Actions\Articulos\GuardarArticulo::class)(
+        $this->leche->fresh(), [
+            'clave' => '7501', 'descripcion' => 'LECHE ENTERA', 'precio_1' => '25', 'costo' => '15',
+            'unidad_medida_id' => $this->leche->unidad_medida_id, 'departamento_id' => $this->leche->departamento_id,
+            'claves_alternas' => ['LECHE-ALT'], 'impuestos' => [],
+        ], User::factory()->conRol(Rol::Administrador)->create(),
+    );
+
+    $r = $this->actingAs($this->cajero)->getJson(route('pos.catalogo', ['desde' => $desde]))->assertOk();
+
+    expect(collect($r->json('articulos'))->firstWhere('clave', '7501')['claves'] ?? [])->toContain('LECHE-ALT');
+});

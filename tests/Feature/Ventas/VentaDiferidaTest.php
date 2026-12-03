@@ -10,6 +10,7 @@ use App\Models\Departamento;
 use App\Models\HistorialPrecio;
 use App\Models\Impuesto;
 use App\Models\MovimientoInventario;
+use App\Models\Turno;
 use App\Models\UnidadMedida;
 use App\Models\User;
 use App\Models\Venta;
@@ -205,7 +206,7 @@ it('exige el precio de cada línea y rechaza fechas en el futuro', function () {
     expect(fn () => ($this->sincronizar)($this->vendedor, ventaDiferida(['lineas' => [['articulo_id' => $this->leche->id, 'cantidad' => '1']]])))
         ->toThrow(ValidationException::class, 'Falta el precio');
 
-    expect(fn () => ($this->sincronizar)($this->vendedor, ventaDiferida(['vendida_en' => now()->addHour()->toIso8601String()])))
+    expect(fn () => ($this->sincronizar)($this->vendedor, ventaDiferida(['vendida_en' => now()->addHours(5)->toIso8601String()])))
         ->toThrow(ValidationException::class, 'futuro');
 });
 
@@ -352,4 +353,24 @@ it('sin turno abierto el envío responde con el error de turno para que la caja 
 
     $this->actingAs($sinTurno)->postJson(route('pos.sincronizar'), ventaDiferida())
         ->assertStatus(422)->assertJsonPath('ok', false)->assertJsonStructure(['errores' => ['turno']]);
+});
+
+it('un reloj adelantado unas horas no deja la venta atorada: se toma la hora del servidor', function () {
+    $venta = ($this->sincronizar)($this->vendedor, ventaDiferida(['vendida_en' => now()->addMinutes(40)->toIso8601String()]))['venta'];
+
+    expect($venta->vendida_en->lte(now()->addMinute()))->toBeTrue()->and($venta->created_at->lte(now()->addMinute()))->toBeTrue();
+});
+
+it('una venta cobrada en un turno que ya cerró entra en el turno abierto y avisa del efectivo', function () {
+    $cerrado = Turno::query()->where('caja_id', $this->caja->id)->latest('id')->first();
+    $cerrado->forceFill([
+        'estado' => 'cerrado', 'abierto_at' => now()->subDays(2), 'cerrado_at' => now()->subHours(2), 'cerrado_por' => $this->vendedor->id,
+        'caja_abierta_id' => null, 'usuario_abierto_id' => null,
+    ])->save();
+    $nuevo = abrirTurno($this->caja, $this->vendedor);
+
+    $venta = ($this->sincronizar)($this->vendedor, ventaDiferida(['vendida_en' => now()->subHours(3)->toIso8601String()]))['venta'];
+
+    expect($venta->turno_id)->toBe($nuevo->id)
+        ->and($venta->diferencias[0])->toContain("turno #{$cerrado->id}")->toContain('ya estaba cerrado')->toContain('sobrante');
 });

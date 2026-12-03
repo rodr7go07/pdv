@@ -57,6 +57,16 @@ const comprobar = (nombre, ok, detalle = '') => {
     await p.goto(`${url}/venta`);
     await p.waitForTimeout(1500);
 
+    // Folios que ya existen en Ventas: la venta enviada debe aparecer con un folio que no estaba.
+    const foliosEnVentas = async () => {
+        await p.goto(`${url}/ventas`);
+        await p.waitForLoadState('networkidle');
+        return new Set((await p.locator('body').innerText()).match(/\bA-\d{6}\b/g) ?? []);
+    };
+    const foliosAntes = await foliosEnVentas();
+    await p.goto(`${url}/venta`);
+    await p.waitForTimeout(1500);
+
     const campo = p.locator('input[aria-label="Código del artículo"]');
 
     // 1) Con internet: la caja guarda el catálogo en el equipo.
@@ -101,7 +111,9 @@ const comprobar = (nombre, ok, detalle = '') => {
     // 7) Lo enviado quedó registrado en el servidor (aparece en Ventas con su folio definitivo).
     await p.goto(`${url}/ventas`);
     await p.waitForTimeout(1500);
-    comprobar('la venta enviada aparece en Ventas con folio definitivo', (await p.locator('body').innerText()).match(/\bA-\d{6}\b/) !== null);
+    const foliosDespues = await foliosEnVentas();
+    const nuevos = [...foliosDespues].filter((f) => !foliosAntes.has(f));
+    comprobar('la venta enviada aparece en Ventas con un folio definitivo nuevo', nuevos.length === 1, `nuevos: ${nuevos.join(', ') || 'ninguno'}`);
 
     // 8) Recargar la caja sin red: el service worker entrega la última copia de la pantalla y todo sigue funcionando.
     await p.goto(`${url}/venta`);

@@ -1346,6 +1346,8 @@ export function registrarPos(Alpine) {
 
         /** Cobra sin internet: guarda la venta (con su UUID y los precios de la pantalla) en este equipo y la manda al volver la conexión. */
         async cobrarEnLocal(pagos) {
+            let guardada = false;
+
             try {
                 const folio = await siguienteFolioProvisional(this.cfg.cajaId, this.cfg.serie);
                 const total = this.totalCobro;
@@ -1387,13 +1389,17 @@ export function registrarPos(Alpine) {
                     },
                 });
 
+                guardada = true;
                 this.exito = { ok: true, local: true, id: null, folio, ticket, total: (total / 100).toFixed(2), recibido: (recibido / 100).toFixed(2), cambio: (cambio / 100).toFixed(2) };
                 this.limpiarVenta();
                 this.modal = 'exito';
                 await this.refrescarVentasLocales();
                 this.enviarVentasLocales();
             } catch (e) {
-                this.cobro.error = `No se pudo guardar la venta en este equipo (${e?.message || e}). La venta NO se registró.`;
+                // Si falló después de guardarla, la venta SÍ está en este equipo (y no se vuelve a cobrar el mismo carrito).
+                this.cobro.error = guardada
+                    ? `La venta quedó guardada en este equipo, pero la pantalla no se actualizó bien (${e?.message || e}). Revisa la lista de ventas guardadas antes de cobrar otra vez.`
+                    : `No se pudo guardar la venta en este equipo (${e?.message || e}). La venta NO se registró.`;
             }
             this.cobro.procesando = false;
         },

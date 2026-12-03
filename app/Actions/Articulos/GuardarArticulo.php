@@ -90,6 +90,10 @@ class GuardarArticulo
                 $articulo->impuestos()->sync($datos['impuestos']);
                 $this->sincronizarClavesAlternas($articulo, $datos['claves_alternas']);
 
+                // Cambiar solo las claves alternas o los impuestos no toca el artículo; las cajas que guardan el
+                // catálogo para vender sin internet lo piden por `updated_at`, así que se marca como modificado.
+                $articulo->touch();
+
                 if ($puedePrecios) {
                     $this->registrarHistorial($articulo, $anteriores, $existia, $usuario, $origen);
                 }

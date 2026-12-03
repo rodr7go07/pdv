@@ -20,6 +20,9 @@ use Illuminate\Validation\ValidationException;
  */
 class SincronizarVentaDiferida
 {
+    /** Cuánto se tolera que el reloj de la caja vaya adelantado antes de rechazar la venta. */
+    private const HORAS_RELOJ_ADELANTADO = 2;
+
     public function __construct(private readonly RegistrarVenta $registrar) {}
 
     /**
@@ -64,9 +67,17 @@ class SincronizarVentaDiferida
             throw ValidationException::withMessages(['cliente' => 'Ese cliente ya no está disponible.']);
         }
 
+        $vendidaEn = CarbonImmutable::parse($datos['vendida_en'])->setTimezone(config('app.timezone'));
+
+        // Un reloj adelantado unas horas no debe dejar la venta atorada para siempre: se toma la hora del servidor.
+        // Si la diferencia es mayor, `RegistrarVenta` la rechaza para que alguien revise la hora del equipo.
+        if ($vendidaEn->gt(now()->addMinutes(5)) && $vendidaEn->lte(now()->addHours(self::HORAS_RELOJ_ADELANTADO))) {
+            $vendidaEn = CarbonImmutable::now();
+        }
+
         $diferida = new DatosDiferida(
             $uuid,
-            CarbonImmutable::parse($datos['vendida_en'])->setTimezone(config('app.timezone')),
+            $vendidaEn,
             isset($datos['folio_provisional']) ? trim($datos['folio_provisional']) ?: null : null,
         );
 

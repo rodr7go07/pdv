@@ -126,7 +126,15 @@ class RegistrarVenta
                 }
 
                 if ($diferida->vendidaEn->lt($turno->abierto_at)) {
-                    $diferencias[] = 'Se cobró antes de abrir este turno (a las '.$diferida->vendidaEn->format('d/m/Y H:i').'); entra en el turno abierto al enviarla.';
+                    $hora = $diferida->vendidaEn->format('d/m/Y H:i');
+                    // El corte cerrado es intocable: la venta entra en el turno abierto aunque se haya cobrado en uno anterior.
+                    $cerrado = Turno::query()->where('caja_id', $caja->id)->whereNotNull('cerrado_at')
+                        ->where('abierto_at', '<=', $diferida->vendidaEn)->where('cerrado_at', '>=', $diferida->vendidaEn)
+                        ->latest('id')->first();
+
+                    $diferencias[] = $cerrado
+                        ? "Se cobró a las {$hora}, durante el turno #{$cerrado->id}, que ya estaba cerrado: su corte no cambia y la venta entra en el turno abierto. Si se pagó en efectivo, el corte de aquel turno mostrará un sobrante y el de este un faltante por el mismo importe."
+                        : "Se cobró antes de abrir este turno (a las {$hora}); entra en el turno abierto al enviarla.";
                 }
             } else {
                 $this->validarExistencias($articulos, $lineas);

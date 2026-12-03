@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Articulos\GuardarArticulo;
 use App\Actions\Ventas\SincronizarVentaDiferida;
 use App\Enums\Rol;
 use App\Models\Articulo;
@@ -159,7 +160,7 @@ it('al editar solo las claves alternas el artículo llega al catálogo increment
     $desde = now()->subMinute()->toIso8601String();
     Articulo::whereKey($this->leche->id)->update(['updated_at' => now()->subDay()]);
 
-    app(\App\Actions\Articulos\GuardarArticulo::class)(
+    app(GuardarArticulo::class)(
         $this->leche->fresh(), [
             'clave' => '7501', 'descripcion' => 'LECHE ENTERA', 'precio_1' => '25', 'costo' => '15',
             'unidad_medida_id' => $this->leche->unidad_medida_id, 'departamento_id' => $this->leche->departamento_id,

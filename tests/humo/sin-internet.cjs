@@ -38,6 +38,8 @@ const comprobar = (nombre, ok, detalle = '') => {
             guardadas: d.ventasLocales.lista.length, errores: d.ventasConError, aviso: d.aviso, modal: d.modal,
         };
     });
+    // «Se ve» = aparece en unos segundos (Alpine pinta en el siguiente ciclo, no al instante del clic).
+    const visible = (localizador, ms = 6000) => localizador.first().waitFor({ state: 'visible', timeout: ms }).then(() => true, () => false);
     const esperar = async (condicion, ms = 20000) => {
         const limite = Date.now() + ms;
         while (Date.now() < limite) {
@@ -69,7 +71,7 @@ const comprobar = (nombre, ok, detalle = '') => {
     // 3) …y se cae la red a media venta.
     await contexto.setOffline(true);
     comprobar('al irse la red la caja pasa a modo local', await esperar(async () => (await caja()).modoLocal === true, 8000));
-    comprobar('la franja dice que se puede seguir vendiendo', await p.locator('text=/Puedes seguir vendiendo/').first().isVisible());
+    comprobar('la franja dice que se puede seguir vendiendo', await visible(p.locator('text=/Puedes seguir vendiendo/')));
 
     // 4) Sin internet se sigue escaneando: la búsqueda sale del catálogo guardado.
     await campo.fill(codigoB);
@@ -78,10 +80,10 @@ const comprobar = (nombre, ok, detalle = '') => {
 
     // 5) Cobro sin internet: sin llamar al servidor, con aviso y sin opciones de ticket.
     await p.getByRole('button', { name: /^COBRAR|Cobrar/ }).first().click();
-    comprobar('el cobro abre sin internet con su total', await p.locator('text=Total a cobrar').isVisible());
-    comprobar('el cobro avisa que se guarda en el equipo', await p.locator('text=/la venta se guarda en este equipo/').first().isVisible());
+    comprobar('el cobro abre sin internet con su total', await visible(p.locator('text=Total a cobrar')));
+    comprobar('el cobro avisa que se guarda en el equipo', await visible(p.locator('text=/la venta se guarda en este equipo/')));
     await p.keyboard.press('Enter');
-    comprobar('confirmar el cobro guarda la venta', await p.locator('text=Venta guardada').first().isVisible());
+    comprobar('confirmar el cobro guarda la venta', await visible(p.locator('h2:has-text("Venta guardada")')));
     comprobar('la venta queda en la lista de guardadas', await esperar(async () => (await caja()).guardadas === 1, 5000));
     comprobar('sin internet no se ofrece el ticket del servidor', !(await p.getByRole('button', { name: /Compartir PDF/ }).isVisible()));
     await p.keyboard.press('Enter'); // Nueva venta

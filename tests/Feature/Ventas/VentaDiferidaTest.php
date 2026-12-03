@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Ventas\RegistrarVenta;
 use App\Actions\Ventas\SincronizarVentaDiferida;
 use App\Enums\Rol;
 use App\Models\Articulo;
@@ -153,7 +154,7 @@ it('vende aunque no alcance la existencia: la mercancía ya salió, queda negati
 it('sigue rechazando por existencia las ventas normales, sin cambios', function () {
     $this->leche->forceFill(['existencia' => '1'])->save();
 
-    expect(fn () => app(App\Actions\Ventas\RegistrarVenta::class)($this->caja, $this->vendedor, [['articulo_id' => $this->leche->id, 'cantidad' => '2']], [['forma' => 'efectivo', 'monto' => '100']]))
+    expect(fn () => app(RegistrarVenta::class)($this->caja, $this->vendedor, [['articulo_id' => $this->leche->id, 'cantidad' => '2']], [['forma' => 'efectivo', 'monto' => '100']]))
         ->toThrow(ValidationException::class, 'No hay suficiente existencia');
 });
 
@@ -212,7 +213,7 @@ it('avisa si la venta es anterior a la apertura del turno', function () {
 });
 
 it('una venta normal no lleva marcas de venta diferida', function () {
-    $venta = app(App\Actions\Ventas\RegistrarVenta::class)($this->caja, $this->vendedor, [['articulo_id' => $this->leche->id, 'cantidad' => '1']], [['forma' => 'efectivo', 'monto' => '25']]);
+    $venta = app(RegistrarVenta::class)($this->caja, $this->vendedor, [['articulo_id' => $this->leche->id, 'cantidad' => '1']], [['forma' => 'efectivo', 'monto' => '25']]);
 
     expect($venta->uuid)->toBeNull()->and($venta->origen)->toBe('caja')->and($venta->esDiferida())->toBeFalse()->and($venta->diferencias)->toBeNull();
 });

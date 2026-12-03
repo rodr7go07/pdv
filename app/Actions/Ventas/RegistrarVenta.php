@@ -112,9 +112,12 @@ class RegistrarVenta
             $this->validarCredito($cliente, $credito);
 
             if ($diferida) {
-                // La mercancía ya salió: no se rechaza por existencia; se vende y se avisa (la existencia puede quedar negativa).
-                foreach ($this->sinExistenciaSuficiente($articulos, $lineas) as ['articulo' => $a, 'pedido' => $pedido]) {
-                    $diferencias[] = "Se vendió «{$a->descripcion}» sin existencia suficiente: había ".Numero::cantidad($a->existencia).' y se vendieron '.Numero::cantidad((string) $pedido).'.';
+                // La mercancía ya salió: no se rechaza por existencia (la existencia puede quedar negativa). Se avisa solo si
+                // la tienda no permite vender sin existencia, que es el caso en que una venta normal sí se habría rechazado.
+                if (! Configuracion::actual()->vender_sin_existencia) {
+                    foreach ($this->sinExistenciaSuficiente($articulos, $lineas) as ['articulo' => $a, 'pedido' => $pedido]) {
+                        $diferencias[] = "Se vendió «{$a->descripcion}» sin existencia suficiente: había ".Numero::cantidad($a->existencia).' y se vendieron '.Numero::cantidad((string) $pedido).'.';
+                    }
                 }
 
                 if ($diferida->vendidaEn->lt($turno->abierto_at)) {

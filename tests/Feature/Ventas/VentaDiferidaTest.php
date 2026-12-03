@@ -5,6 +5,7 @@ use App\Actions\Ventas\SincronizarVentaDiferida;
 use App\Enums\Rol;
 use App\Models\Articulo;
 use App\Models\Caja;
+use App\Models\Configuracion;
 use App\Models\Departamento;
 use App\Models\HistorialPrecio;
 use App\Models\Impuesto;
@@ -97,15 +98,15 @@ it('otro usuario no puede reclamar una venta que ya registró alguien más', fun
 });
 
 it('respeta el precio con el que cobró la caja aunque ya no sea el vigente y lo anota', function () {
-    // La caja cobró a $25; el dueño subió la leche a $28 mientras no había internet.
-    $this->leche->forceFill(['precio_1' => '28'])->save();
+    // La caja cobró a $25; el dueño bajó la leche a $22 mientras no había internet.
+    $this->leche->forceFill(['precio_1' => '22'])->save();
 
     $venta = ($this->sincronizar)($this->vendedor, ventaDiferida())['venta'];
 
     expect($venta->total)->toBe('50.00')
         ->and($venta->partidas->first()->precio_unitario)->toBe('25.00')
         ->and($venta->diferencias)->toHaveCount(1)
-        ->and($venta->diferencias[0])->toContain('LECHE 1L')->toContain('$25.00')->toContain('$28.00');
+        ->and($venta->diferencias[0])->toContain('LECHE 1L')->toContain('$25.00')->toContain('$22.00');
 });
 
 it('rechaza cobrar menos que el precio vigente a quien no puede dar descuentos', function () {
@@ -127,20 +128,22 @@ it('acepta el precio más bajo si el artículo lo tenía hace poco (lo subieron 
     $venta = ($this->sincronizar)($this->vendedor, ventaDiferida())['venta'];
 
     expect($venta->total)->toBe('50.00')
-        ->and($venta->diferencias)->toHaveCount(1);
+        ->and(collect($venta->diferencias)->join(' | '))->toBe('«LECHE 1L» se cobró a $25.00 y el precio vigente es $30.00.');
 });
 
 it('quien puede dar descuentos puede enviar un precio menor al vigente', function () {
     $cajaEncargado = Caja::factory()->create(['serie' => 'E']);
-    abrirTurno($cajaEncargado, $this->encargado);
+    abrirTurno($cajaEncargado, $this->encargado)->forceFill(['abierto_at' => now()->subDays(2)])->save();
     $this->leche->forceFill(['precio_1' => '30'])->save();
 
     $venta = ($this->sincronizar)($this->encargado, ventaDiferida(['caja_id' => $cajaEncargado->id]))['venta'];
 
-    expect($venta->total)->toBe('50.00')->and($venta->diferencias)->toHaveCount(1);
+    expect($venta->total)->toBe('50.00')
+        ->and(collect($venta->diferencias)->join(' | '))->toBe('«LECHE 1L» se cobró a $25.00 y el precio vigente es $30.00.');
 });
 
 it('vende aunque no alcance la existencia: la mercancía ya salió, queda negativa y se avisa', function () {
+    Configuracion::actual()->update(['vender_sin_existencia' => false]);
     $this->leche->forceFill(['existencia' => '1'])->save();
 
     $venta = ($this->sincronizar)($this->vendedor, ventaDiferida())['venta'];
@@ -151,7 +154,16 @@ it('vende aunque no alcance la existencia: la mercancía ya salió, queda negati
         ->and($venta->diferencias[0])->toContain('sin existencia suficiente')->toContain('LECHE 1L');
 });
 
+it('si la tienda permite vender sin existencia, la venta diferida no lo anota como diferencia', function () {
+    $this->leche->forceFill(['existencia' => '1'])->save();
+
+    $venta = ($this->sincronizar)($this->vendedor, ventaDiferida())['venta'];
+
+    expect($venta->diferencias)->toBeNull()->and($this->leche->fresh()->existencia)->toBe('-1.000');
+});
+
 it('sigue rechazando por existencia las ventas normales, sin cambios', function () {
+    Configuracion::actual()->update(['vender_sin_existencia' => false]);
     $this->leche->forceFill(['existencia' => '1'])->save();
 
     expect(fn () => app(RegistrarVenta::class)($this->caja, $this->vendedor, [['articulo_id' => $this->leche->id, 'cantidad' => '2']], [['forma' => 'efectivo', 'monto' => '100']]))
@@ -245,7 +257,11 @@ it('quien no puede cobrar no puede sincronizar ni bajar el catálogo', function 
 
     $this->actingAs($sinPermiso)->postJson(route('pos.sincronizar'), ventaDiferida())->assertForbidden();
     $this->actingAs($sinPermiso)->getJson(route('pos.catalogo'))->assertForbidden();
+});
+
+it('sin sesión la sincronización y el catálogo piden iniciar sesión', function () {
     $this->postJson(route('pos.sincronizar'), ventaDiferida())->assertUnauthorized();
+    $this->getJson(route('pos.catalogo'))->assertUnauthorized();
 });
 
 it('el catálogo completo trae los artículos activos con claves, impuestos y precios', function () {
@@ -263,7 +279,7 @@ it('el catálogo completo trae los artículos activos con claves, impuestos y pr
         ->and($leche['claves'])->toBe(['7501000000011'])
         ->and($leche['precios'][0])->toBe('25.00')
         ->and($leche['existencia'])->toBe('10.000')
-        ->and($cola['tasa'])->toEqual('16')
+        ->and((float) $cola['tasa'])->toBe(16.0)
         ->and($cola['impuestos'][0]['nombre'])->toBe($this->refresco->impuestos->first()->nombre);
 });
 

@@ -6,7 +6,7 @@ use App\Models\Caja;
 use App\Models\Cliente;
 use App\Models\User;
 use App\Models\Venta;
-use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -66,7 +66,7 @@ class SincronizarVentaDiferida
 
         $diferida = new DatosDiferida(
             $uuid,
-            Carbon::parse($datos['vendida_en'])->setTimezone(config('app.timezone')),
+            CarbonImmutable::parse($datos['vendida_en'])->setTimezone(config('app.timezone')),
             isset($datos['folio_provisional']) ? trim($datos['folio_provisional']) ?: null : null,
         );
 

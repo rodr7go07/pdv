@@ -310,7 +310,7 @@ class RegistrarVenta
                 default => 'precio_1',
             })
             ->where('valor_anterior', (string) $precio)
-            ->where('created_at', '>=', $diferida->vendidaEn->subDays(7))
+            ->where('created_at', '>=', $diferida->vendidaEn->copy()->subDays(7))
             ->exists();
     }
 

@@ -2,7 +2,7 @@
 
 namespace App\Actions\Ventas;
 
-use Carbon\CarbonInterface;
+use Carbon\CarbonImmutable;
 
 /**
  * Lo que identifica a una venta cobrada en la caja sin internet y enviada después (decisión 95).
@@ -12,7 +12,7 @@ final readonly class DatosDiferida
 {
     public function __construct(
         public string $uuid,
-        public CarbonInterface $vendidaEn,
+        public CarbonImmutable $vendidaEn,
         public ?string $folioProvisional = null,
     ) {}
 }

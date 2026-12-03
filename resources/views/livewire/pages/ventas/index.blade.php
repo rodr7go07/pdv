@@ -51,6 +51,13 @@ new #[Layout('layouts.app')] class extends Component
         return auth()->user()->can('ventas.ver_todas');
     }
 
+    /** Ventas cobradas sin internet con avisos sin revisar (de todo el sistema, no solo del periodo filtrado). */
+    #[Computed]
+    public function avisosPorRevisar(): int
+    {
+        return $this->veTodas ? Venta::query()->conAvisosPorRevisar()->count() : 0;
+    }
+
     #[Computed]
     public function cajas()
     {
@@ -72,7 +79,8 @@ new #[Layout('layouts.app')] class extends Component
             ->when(\App\Support\Fecha::fin($this->hasta), fn ($q, $h) => $q->where('created_at', '<=', $h))
             ->when($this->caja !== '', fn ($q) => $q->where('caja_id', $this->caja))
             ->when($this->veTodas && $this->cajero !== '', fn ($q) => $q->where('user_id', $this->cajero))
-            ->when($this->estado !== '', fn ($q) => $q->where('estado', $this->estado));
+            ->when($this->estado === 'avisos' && $this->veTodas, fn ($q) => $q->conAvisosPorRevisar())
+            ->when($this->estado !== '' && $this->estado !== 'avisos', fn ($q) => $q->where('estado', $this->estado));
     }
 
     #[Computed]
@@ -108,6 +116,15 @@ new #[Layout('layouts.app')] class extends Component
 
     @php $r = $this->resumen; @endphp
 
+    @if ($this->avisosPorRevisar > 0)
+        <x-alerta tono="aviso" class="mb-5">
+            <span>
+                {{ $this->avisosPorRevisar }} {{ $this->avisosPorRevisar === 1 ? 'venta cobrada sin internet llegó con avisos' : 'ventas cobradas sin internet llegaron con avisos' }} por revisar (existencia insuficiente, precio distinto al vigente…).
+                <button type="button" wire:click="$set('estado', 'avisos')" class="font-semibold underline">Verlas</button>
+            </span>
+        </x-alerta>
+    @endif
+
     <div class="mb-6 grid grid-cols-3 gap-3">
         <x-kpi etiqueta="Ventas">{{ number_format($r['ventas']) }}</x-kpi>
         <x-kpi etiqueta="Vendido">${{ number_format((float) $r['total'], 2) }}</x-kpi>
@@ -133,6 +150,7 @@ new #[Layout('layouts.app')] class extends Component
             <option value="">Todas</option>
             <option value="completada">Completadas</option>
             <option value="cancelada">Canceladas</option>
+            @if ($this->veTodas)<option value="avisos">Con avisos por revisar</option>@endif
         </x-select>
     </div>
 
@@ -152,6 +170,7 @@ new #[Layout('layouts.app')] class extends Component
                             </span>
                             <span @class(['col-start-2 row-start-1 justify-self-end font-display text-lg font-extrabold sm:col-auto sm:row-start-auto', 'text-anil-400 line-through' => $v->estaCancelada()])>${{ number_format((float) $v->total, 2) }}</span>
                             <span class="sm:justify-self-end">
+                                @if ($v->esDiferida())<x-badge :tono="$v->tieneAvisosPorRevisar() ? 'aviso' : 'gris'" class="mr-1">{{ $v->tieneAvisosPorRevisar() ? 'Sin internet · avisos' : 'Sin internet' }}</x-badge>@endif
                                 <x-badge :tono="$v->estaCancelada() || $v->cancelada_tarde ? 'peligro' : 'ok'">{{ $v->estaCancelada() ? 'Cancelada' : ($v->cancelada_tarde ? 'Cancelada (devuelta)' : 'Completada') }}</x-badge>
                             </span>
                         </a>

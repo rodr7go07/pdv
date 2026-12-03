@@ -3,6 +3,7 @@
 use App\Actions\Usuarios\VerificarAutorizacion;
 use App\Actions\Ventas\CancelarVenta;
 use App\Actions\Ventas\RegistrarDevolucion;
+use App\Actions\Ventas\RevisarDiferenciasVenta;
 use App\Models\Impresion;
 use App\Models\Turno;
 use App\Models\Venta;
@@ -47,7 +48,24 @@ new #[Layout('layouts.app')] class extends Component
     {
         unset($this->puedeCancelarDirecto, $this->puedePedirAutorizacion, $this->turnoAbierto);
 
-        $this->venta = Venta::query()->with(['partidas.articulo', 'pagos', 'caja', 'cajero:id,name', 'canceladaPor:id,name', 'autorizadaPor:id,name', 'devoluciones.usuario:id,name', 'impresiones.solicitadaPor:id,name'])->findOrFail($this->venta->id);
+        $this->venta = Venta::query()->with(['partidas.articulo', 'pagos', 'caja', 'cajero:id,name', 'canceladaPor:id,name', 'autorizadaPor:id,name', 'diferenciasRevisadasPor:id,name', 'devoluciones.usuario:id,name', 'impresiones.solicitadaPor:id,name'])->findOrFail($this->venta->id);
+    }
+
+    /** El supervisor deja constancia de que revisó los avisos de una venta cobrada sin internet. */
+    public function revisarDiferencias(RevisarDiferenciasVenta $revisar): void
+    {
+        $this->resetValidation();
+
+        try {
+            $revisar($this->venta, auth()->user());
+        } catch (ValidationException $e) {
+            $this->addError('diferencias', (string) collect($e->errors())->flatten()->first());
+
+            return;
+        }
+
+        $this->recargar();
+        $this->exito = 'Avisos marcados como revisados.';
     }
 
     /** Pide que el ticket salga en la impresora de la caja que hizo la venta. */
@@ -170,6 +188,32 @@ new #[Layout('layouts.app')] class extends Component
 
     @if ($exito)
         <x-alerta class="mb-5">{{ $exito }}</x-alerta>
+    @endif
+
+    @if ($venta->esDiferida())
+        <div class="mb-5 rounded-xl bg-etiqueta/30 px-5 py-4 text-amber-950 ring-1 ring-etiqueta/60" role="status">
+            <p class="font-extrabold">Cobrada sin internet</p>
+            <p class="mt-1 text-sm">
+                Se cobró el {{ ($venta->vendida_en ?? $venta->created_at)->format('d/m/Y H:i') }}@if ($venta->folio_provisional) con el folio provisional <span class="font-mono font-semibold">{{ $venta->folio_provisional }}</span>@endif y se envió al servidor después.
+            </p>
+            @if (filled($venta->diferencias))
+                <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
+                    @foreach ($venta->diferencias as $aviso)<li>{{ $aviso }}</li>@endforeach
+                </ul>
+                @if ($venta->diferencias_revisadas_en)
+                    <p class="mt-2 text-sm font-semibold">Revisado por {{ $venta->diferenciasRevisadasPor?->name ?? 'un supervisor' }} el {{ $venta->diferencias_revisadas_en->format('d/m/Y H:i') }}.</p>
+                @else
+                    @can('ventas.ver_todas')
+                        <button type="button" wire:click="revisarDiferencias" wire:loading.attr="disabled" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-anil-200 bg-white px-4 text-sm font-semibold text-anil-800 hover:bg-anil-50">
+                            <x-phosphor-check-circle-bold class="size-4" /> Marcar avisos como revisados
+                        </button>
+                    @else
+                        <p class="mt-2 text-sm font-semibold">Un supervisor revisará estos avisos.</p>
+                    @endcan
+                @endif
+                <x-input-error :messages="$errors->get('diferencias')" class="mt-2" />
+            @endif
+        </div>
     @endif
 
     @if ($venta->estaCancelada())

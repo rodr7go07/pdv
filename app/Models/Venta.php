@@ -5,6 +5,7 @@ namespace App\Models;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'serie', 'numero', 'folio', 'caja_id', 'turno_id', 'user_id', 'cliente_id', 'estado', 'lista_precios',
     'subtotal', 'descuento', 'descuento_efectivo', 'impuestos', 'total', 'efectivo_recibido', 'cambio',
     'cancelada_at', 'cancelada_por', 'autorizada_por', 'motivo_cancelacion',
-    'uuid', 'origen', 'vendida_en', 'folio_provisional', 'diferencias',
+    'uuid', 'origen', 'vendida_en', 'folio_provisional', 'diferencias', 'diferencias_revisadas_en', 'diferencias_revisadas_por',
 ])]
 class Venta extends Model
 {
@@ -30,6 +31,7 @@ class Venta extends Model
             'cancelada_at' => 'datetime',
             'vendida_en' => 'datetime',
             'diferencias' => 'array',
+            'diferencias_revisadas_en' => 'datetime',
         ];
     }
 
@@ -37,6 +39,23 @@ class Venta extends Model
     public function esDiferida(): bool
     {
         return $this->origen === 'diferida';
+    }
+
+    /** Tiene avisos del servidor al recibirla (existencia insuficiente, precio distinto…) y nadie los ha revisado. */
+    public function tieneAvisosPorRevisar(): bool
+    {
+        return filled($this->diferencias) && $this->diferencias_revisadas_en === null;
+    }
+
+    /** Ventas cobradas sin internet con avisos que un supervisor todavía no revisa. */
+    public function scopeConAvisosPorRevisar(Builder $consulta): void
+    {
+        $consulta->where('origen', 'diferida')->whereNotNull('diferencias')->whereNull('diferencias_revisadas_en');
+    }
+
+    public function diferenciasRevisadasPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'diferencias_revisadas_por');
     }
 
     public function caja(): BelongsTo

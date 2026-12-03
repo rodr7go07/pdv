@@ -127,7 +127,20 @@ La ventana de cobro muestra el total exacto. Puedes cobrar con **efectivo, tarje
 - *Tarjeta, transferencia y crédito* se cobran por el monto exacto; solo el efectivo genera cambio.
 - Al confirmar aparece el folio y el cambio a entregar. Puedes imprimir el ticket.
 
-Si no hay internet al cobrar, la venta **no se registra**: espera a que regrese y vuelve a intentar (el carrito se conserva). Al quedarse sin conexión aparece arriba una franja amarilla *Sin internet* en todas las pantallas, y el sistema no deja abrir otra pantalla hasta que regrese (un aviso verde confirma que volvió).
+### Vender sin internet (decisión 95)
+Al quedarse sin conexión aparece arriba una franja amarilla *Sin internet* en todas las pantallas (un aviso verde confirma que volvió). **Solo la pantalla de Venta sigue funcionando**; en las demás hay que esperar a que regrese la señal.
+
+- **Cómo funciona.** Con internet, la caja guarda en el aparato el catálogo completo (IndexedDB `pdv-sin-internet`; la primera vez baja todo y después solo lo que cambió) y el service worker guarda la última copia de la pantalla de Venta (se actualiza al abrirla con internet y se borra al cerrar sesión). Sin internet se puede **recargar o abrir la caja** y seguir vendiendo; el carrito empezado se conserva.
+- **Qué se puede hacer sin internet:** escanear/buscar, cobrar de contado (efectivo, tarjeta, transferencia) y el descuento por pagar en efectivo con permiso. **No** se puede: crédito, descuentos que piden autorización de supervisor, cancelar, devolver, alta rápida, ventas en espera, impresión en otra caja ni corte.
+- **Cobro.** Cada venta lleva un UUID generado en la caja y un **folio provisional** `P-<serie>-<número>`. Se guarda en el aparato y se envía sola (de una en una, en orden) al volver el internet; el servidor la registra con su folio definitivo y, si el envío ya había llegado, reconoce el UUID y no la duplica. También el cobro con internet manda UUID: si se pierde la respuesta, la caja lo guarda y el servidor devuelve la venta existente.
+- **Precios y avisos.** El servidor respeta el precio que se le mostró al cliente y recalcula los impuestos. Si es menor al vigente solo lo acepta con el permiso de descuentos o si ese precio estuvo vigente en los 7 días previos; si la existencia no alcanzó (y la tienda no permite vender sin existencia) la venta se acepta, el inventario queda en negativo y se anota un aviso. Los avisos quedan en la venta (`ventas.diferencias`).
+- **Bandeja de avisos (supervisor).** En **Ventas**, quien tiene `ventas.ver_todas` ve «N ventas cobradas sin internet llegaron con avisos por revisar» y el filtro *Con avisos por revisar*; en el detalle de la venta están el folio provisional, la hora real y los avisos, con el botón *Marcar avisos como revisados* (queda quién y cuándo).
+- **Ticket provisional.** Se arma en el navegador (58/80 mm según la caja) con la leyenda de que el folio definitivo se asigna al registrar la venta; se imprime al cobrar o desde la lista de ventas guardadas. Compartir PDF/WhatsApp y la reimpresión del ticket oficial se pueden usar cuando la venta se envía.
+- **Ventas guardadas.** Un numerito con nube en la cabecera de la caja cuenta las que esperan; al tocarlo se ve la lista (*Por enviar*, o en rojo con el motivo si el servidor la rechazó, con **Reintentar** y **Descartar**). Descartar la quita del aparato y la venta **no** queda en el sistema.
+- **Cierre de turno.** Mientras haya ventas guardadas sin enviar en el aparato de quien cierra, el botón *Cerrar turno* (en **Mi caja** y en el detalle del turno) se apaga y avisa: el corte debe incluirlas. Hay que abrir Venta con internet, esperar a que se envíen y volver a cerrar. Las ventas enviadas entran en el turno abierto de esa caja; si el cobro fue antes de abrirlo, la venta lleva un aviso para el supervisor.
+- **Cuidados.** No cerrar sesión ni borrar los datos del sitio con ventas por enviar; las ventas son de quien las cobró y solo esa sesión las envía. Si el servidor rechaza una venta, queda en la lista con el motivo hasta que se reintente o se descarte.
+
+Si no hay internet **fuera de la pantalla de Venta**, la acción no se registra: espera a que regrese y vuelve a intentar.
 
 Con el **teléfono acostado** (horizontal) la venta pone el resumen y los botones a la derecha y la lista a la izquierda, con cada renglón en dos líneas, para que la lista no se quede sin espacio.
 
@@ -241,7 +254,7 @@ En teléfono y tableta hay un botón de **cámara** junto a estos campos. Lee **
 
 **Modo oscuro:** interruptor *Modo oscuro / Modo claro* en la barra lateral (PC), arriba a la derecha (teléfono) y en la cabecera de la caja. La preferencia se guarda **por equipo** en el navegador (`localStorage`, clave `tema`); la primera vez sigue el tema del sistema operativo. Se aplica antes de pintar (sin parpadeo) y sobrevive a `wire:navigate`. Los tickets (pantalla, impresos y PDF) y los documentos para imprimir (corte, estado de cuenta) siguen en blanco.
 
-Todas las pantallas funcionan en teléfono y en computadora. Para **instalarlo como aplicación** usa el botón **Instalar app** (en el teléfono, arriba junto a *Cerrar sesión*; en la computadora, en la barra lateral; también en la pantalla de acceso). En Chrome y Edge dispara la instalación; en iPhone/iPad muestra los pasos de Safari (*Compartir → Agregar a pantalla de inicio*), porque Safari no permite instalar desde un botón. Con la app ya instalada el botón no aparece. También sirve el menú del navegador (*Instalar app* o *Agregar a pantalla de inicio*). Requiere **HTTPS**. El ícono instalado trae accesos directos a *Venta* y *Mi caja* (mantener presionado en Android). Requiere internet para operar: sin conexión solo muestra un aviso. La **cámara** (escaneo en la pantalla de venta) exige abrir el sistema por **HTTPS**; en HTTP el navegador no da acceso a ella.
+Todas las pantallas funcionan en teléfono y en computadora. Para **instalarlo como aplicación** usa el botón **Instalar app** (en el teléfono, arriba junto a *Cerrar sesión*; en la computadora, en la barra lateral; también en la pantalla de acceso). En Chrome y Edge dispara la instalación; en iPhone/iPad muestra los pasos de Safari (*Compartir → Agregar a pantalla de inicio*), porque Safari no permite instalar desde un botón. Con la app ya instalada el botón no aparece. También sirve el menú del navegador (*Instalar app* o *Agregar a pantalla de inicio*). Requiere **HTTPS**. El ícono instalado trae accesos directos a *Venta* y *Mi caja* (mantener presionado en Android). Requiere internet para operar, salvo la pantalla de *Venta*, que sigue cobrando de contado sin conexión (mira *Vender sin internet*); en las demás sin conexión solo muestra un aviso. La **cámara** (escaneo en la pantalla de venta) exige abrir el sistema por **HTTPS**; en HTTP el navegador no da acceso a ella.
 
 ---
 
@@ -256,7 +269,8 @@ Todas las pantallas funcionan en teléfono y en computadora. Para **instalarlo c
 | No me aparece una opción del menú | Tu rol no tiene ese permiso. Pídeselo al administrador. |
 | Olvidé mi contraseña | El administrador la cambia en *Usuarios*. |
 | La cámara no abre | La dirección debe empezar con `https://` y el navegador debe tener permiso de cámara para el sitio (revisa los permisos si la negaste antes). |
-| Se fue el internet | Franja amarilla arriba; no se puede cobrar ni cambiar de pantalla. Cuando regrese, el carrito sigue ahí. |
+| Se fue el internet | Franja amarilla arriba. En *Venta* se sigue cobrando de contado: las ventas se guardan en el aparato y se envían solas al volver la señal. Las demás pantallas esperan. |
+| No me deja cerrar el turno («ventas cobradas sin internet») | Hay ventas guardadas sin enviar en este aparato. Abre *Venta* con internet, espera a que se envíen (desaparece la nube de arriba) y vuelve a cerrar. |
 | El ticket sale cortado | *Cajas →* imprime la prueba y revisa el ancho de papel; en el cuadro de impresión pon márgenes en «Ninguno». |
 
 ---

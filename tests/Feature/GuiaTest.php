@@ -46,6 +46,9 @@ it('la guía explica las funciones de escaneo, foto, compra sugerida e instalaci
     'instalar' => 'Instálalo como una app',
     'roles' => 'Nuevo rol',
     'autorización' => 'Pedir autorización para cancelar',
+    'sin internet' => 'Si se va el internet mientras vendes',
+    'ticket provisional' => 'ticket provisional',
+    'cierre con ventas guardadas' => 'No cierres tu turno mientras haya ventas guardadas sin enviar',
 ]);
 
 it('tiene buscador y un índice con anclas a cada sección', function () {

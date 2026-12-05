@@ -72,7 +72,7 @@ class PlantillaArticulos implements Export, WithMultipleSheets
                         ['descripcion', 'Obligatoria. Nombre que verá el vendedor.'],
                         ['departamento', 'Obligatoria en artículos nuevos. Si no existe, se crea.'],
                         ['unidad', 'Obligatoria en artículos nuevos. Nombre o abreviatura de la hoja «Catálogos» (pza, kg, l…).'],
-                        ['costo', 'Sin impuestos. Número, por ejemplo 10.50. Vacío = 0.'],
+                        ['costo', 'CON impuestos incluidos (lo que pagas al proveedor). Número, por ejemplo 10.50. Vacío = 0.'],
                         ['precio_1', 'Precio al público CON impuestos incluidos.'],
                         ['precio_2 / precio_3', 'Opcionales. Precios de mayoreo, también con impuestos incluidos.'],
                         ['impuestos', 'Nombres de la hoja «Catálogos» separados por coma, por ejemplo: IVA 16%, IEPS 8%. Vacío = sin impuestos (en artículos nuevos).'],

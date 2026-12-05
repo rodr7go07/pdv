@@ -202,7 +202,7 @@ new #[Layout('layouts.app')] class extends Component
                     <div class="flex justify-between"><dt class="text-anil-700">Impuestos cobrados</dt><dd class="font-mono font-semibold">{{ $m($r['impuestos']) }}</dd></div>
                     <div class="flex justify-between"><dt class="text-anil-700">Devoluciones</dt><dd class="font-mono font-semibold">{{ $m($r['devuelto']) }}</dd></div>
                 </dl>
-                <p class="mt-4 text-xs text-anil-600">La utilidad bruta es el precio de venta sin impuestos menos el costo que tenía cada artículo al venderse. Las devoluciones se restan en el periodo de la venta original.</p>
+                <p class="mt-4 text-xs text-anil-600">La utilidad bruta es lo vendido (con impuestos, ya sin devoluciones) menos el costo, también con impuestos, que tenía cada artículo al venderse. Las devoluciones se restan en el periodo de la venta original.</p>
             </x-card>
         @endif
 

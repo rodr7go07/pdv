@@ -208,7 +208,7 @@ it('calcula margen y precio sin impuestos del artículo', function () {
     $a = ($this->guardar)(null, datosArticulo(['costo' => '100', 'precio_1' => '150.80', 'impuestos' => [$this->iva->id]]));
 
     expect($a->tasaImpuestos())->toBe('16.0000')
-        ->and($a->margen())->toBe('23.08') // (130 − 100) ÷ 130
+        ->and($a->margen())->toBe('33.69') // (150.80 − 100) ÷ 150.80, con impuestos en ambos
         ->and($a->precioSinImpuestos())->toBe('130.0000');
 });
 

@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Cifras para reportes y tablero. Reglas:
  *  - Solo cuentan ventas completadas (las canceladas no suman).
- *  - Utilidad bruta = precio de venta sin impuestos − costo guardado en la partida (la "foto" del momento).
+ *  - Utilidad bruta = lo vendido (con impuestos, ya sin devoluciones) − costo guardado en la partida (la "foto" del momento).
+ *    El costo también lleva impuestos incluidos: la tienda no factura y no los recupera (decisión 97).
  *  - Las devoluciones se restan en el periodo de la venta original (con su costo y sus impuestos proporcionales).
  *  - El departamento es el actual del artículo (la partida no guarda departamento).
  */
@@ -57,10 +58,8 @@ final class ReporteVentas
     /** Columnas agregadas de partidas (se suman por grupo). */
     private const AGREGADOS = 'SUM(p.cantidad) as cantidad,
         SUM(p.total) as importe,
-        SUM(p.subtotal) as subtotal,
         SUM(p.cantidad * p.costo_unitario) as costo,
         SUM(p.monto_devuelto) as devuelto,
-        SUM(p.monto_devuelto / (1 + p.tasa_impuestos / 100)) as devuelto_subtotal,
         SUM(p.cantidad_devuelta * p.costo_unitario) as devuelto_costo';
 
     /**
@@ -121,8 +120,8 @@ final class ReporteVentas
         return $grupos->map(function (Collection $g, string $inicio) use ($agrupar) {
             $suma = fn (string $c) => $g->reduce(fn (BigDecimal $a, $f) => $a->plus((string) ($f->{$c} ?? 0)), BigDecimal::zero());
             $fila = $this->calcular((object) [
-                'cantidad' => $suma('cantidad'), 'importe' => $suma('importe'), 'subtotal' => $suma('subtotal'), 'costo' => $suma('costo'),
-                'devuelto' => $suma('devuelto'), 'devuelto_subtotal' => $suma('devuelto_subtotal'), 'devuelto_costo' => $suma('devuelto_costo'),
+                'cantidad' => $suma('cantidad'), 'importe' => $suma('importe'), 'costo' => $suma('costo'),
+                'devuelto' => $suma('devuelto'), 'devuelto_costo' => $suma('devuelto_costo'),
             ]);
 
             return ['periodo' => $inicio, 'etiqueta' => $this->etiquetaPeriodo($inicio, $agrupar), 'ventas' => (int) $g->sum('ventas')] + $fila;
@@ -214,9 +213,10 @@ final class ReporteVentas
     {
         $importe = $this->dec($f->importe);
         $devuelto = $this->dec($f->devuelto);
-        $subtotalNeto = $this->dec($f->subtotal)->minus($this->dec($f->devuelto_subtotal));
+        // Costo y venta llevan impuestos incluidos (decisión 97): la utilidad es lo vendido, ya sin devoluciones, menos el costo.
+        $neto = $importe->minus($devuelto);
         $costoNeto = $this->dec($f->costo)->minus($this->dec($f->devuelto_costo));
-        $utilidad = $subtotalNeto->minus($costoNeto);
+        $utilidad = $neto->minus($costoNeto);
 
         return [
             'cantidad' => (string) BigDecimal::of((string) ($f->cantidad ?? 0))->toScale(3, RoundingMode::HalfUp),
@@ -225,7 +225,7 @@ final class ReporteVentas
             'neto' => (string) $importe->minus($devuelto),
             'costo' => (string) $costoNeto->toScale(2, RoundingMode::HalfUp),
             'utilidad' => (string) $utilidad->toScale(2, RoundingMode::HalfUp),
-            'margen' => $subtotalNeto->isPositive() ? (string) $utilidad->multipliedBy(100)->dividedBy($subtotalNeto, 1, RoundingMode::HalfUp) : null,
+            'margen' => $neto->isPositive() ? (string) $utilidad->multipliedBy(100)->dividedBy($neto, 1, RoundingMode::HalfUp) : null,
         ];
     }
 

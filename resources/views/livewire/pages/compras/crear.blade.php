@@ -214,7 +214,7 @@ new #[Layout('layouts.app')] class extends Component
                                 <x-text-input wire:model.blur="lineas.{{ $i }}.cantidad" id="cant-{{ $i }}" type="text" inputmode="decimal" class="font-mono" />
                             </div>
                             <div>
-                                <label class="rotulo sm:sr-only" for="costo-{{ $i }}">Costo sin impuestos</label>
+                                <label class="rotulo sm:sr-only" for="costo-{{ $i }}">Costo con impuestos</label>
                                 <x-text-input wire:model.blur="lineas.{{ $i }}.costo_unitario" id="costo-{{ $i }}" type="text" inputmode="decimal" class="font-mono" placeholder="Costo" />
                             </div>
                             <p class="font-mono font-semibold sm:text-right">${{ number_format((float) $this->importe($linea), 2) }}</p>
@@ -234,7 +234,7 @@ new #[Layout('layouts.app')] class extends Component
 
         <div class="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 border-t border-anil-100 bg-white/95 px-4 py-3 backdrop-blur lg:static lg:rounded-xl lg:border lg:px-5">
             <div>
-                <p class="rotulo">Total (sin impuestos)</p>
+                <p class="rotulo">Total</p>
                 <p class="font-display text-2xl font-extrabold">${{ number_format((float) $this->total, 2) }}</p>
             </div>
             <x-primary-button wire:loading.attr="disabled" wire:target="guardar" :disabled="$lineas === []">Registrar compra</x-primary-button>

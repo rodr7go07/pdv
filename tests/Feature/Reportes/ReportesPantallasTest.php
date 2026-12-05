@@ -223,7 +223,7 @@ it('cada reporte de la pantalla trae una tabla pequeña con qué significa cada 
     }
 })->with([
     'resumen' => ['resumen', ['Ticket promedio', 'Utilidad bruta', 'Descuentos dados']],
-    'periodo' => ['periodo', ['Día, semana o mes en que se agrupan', 'Utilidad entre la venta sin impuestos']],
+    'periodo' => ['periodo', ['Día, semana o mes en que se agrupan', 'Utilidad entre Neto']],
     'departamento' => ['departamento', ['Departamento que tiene hoy el artículo']],
     'articulo' => ['articulo', ['Piezas, kilos o litros vendidos']],
     'cajero' => ['cajero', ['Quién atendió las ventas']],

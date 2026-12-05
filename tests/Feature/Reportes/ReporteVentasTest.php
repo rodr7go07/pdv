@@ -62,8 +62,8 @@ it('calcula el resumen: ventas, utilidad y ticket promedio descontando devolucio
         ->and($r['devuelto'])->toBe('20.00')
         ->and($r['neto'])->toBe('156.00')
         ->and($r['costo'])->toBe('66.00')
-        ->and($r['utilidad'])->toBe('74.00')
-        ->and($r['margen'])->toBe('52.9')
+        ->and($r['utilidad'])->toBe('90.00')   // 156 vendidos (con IVA) − 66 de costo
+        ->and($r['margen'])->toBe('57.7')
         ->and($r['ticket_promedio'])->toBe('88.00');
 });
 
@@ -136,17 +136,17 @@ it('reporta por departamento', function () {
 
     $filas = periodo()->porDepartamento()->keyBy('nombre');
 
-    expect($filas['Lácteos']['neto'])->toBe('116.00')->and($filas['Lácteos']['utilidad'])->toBe('50.00')
+    expect($filas['Lácteos']['neto'])->toBe('116.00')->and($filas['Lácteos']['utilidad'])->toBe('66.00')
         ->and($filas['Abarrotes']['neto'])->toBe('40.00')->and($filas['Abarrotes']['utilidad'])->toBe('24.00');
 });
 
 it('reporta los artículos más vendidos y ordena', function () {
     ($this->venderComo)($this->ana, [$this->a->id => 1, $this->b->id => 10]);
 
-    // A: 1 × 116 = 116 de importe y 50 de utilidad. B: 10 × 20 = 200 de importe y 120 de utilidad.
+    // A: 1 × 116 = 116 de importe y 66 de utilidad (116 − 50). B: 10 × 20 = 200 de importe y 120 de utilidad.
     expect(periodo()->porArticulo(10, 'importe')->first()['nombre'])->toBe('ARTICULO B')
         ->and(periodo()->porArticulo(10, 'cantidad')->first()['nombre'])->toBe('ARTICULO B')
-        ->and(periodo()->porArticulo(10, 'utilidad')->first()['nombre'])->toBe('ARTICULO B') // 120 vs 50
+        ->and(periodo()->porArticulo(10, 'utilidad')->first()['nombre'])->toBe('ARTICULO B') // 120 vs 66
         ->and(periodo()->porArticulo(1)->count())->toBe(1);
 });
 
@@ -156,7 +156,7 @@ it('reporta por cajero con su utilidad', function () {
 
     $filas = periodo()->porCajero()->keyBy('nombre');
 
-    expect($filas['Ana'])->toMatchArray(['ventas' => 1, 'neto' => '116.00', 'utilidad' => '50.00'])
+    expect($filas['Ana'])->toMatchArray(['ventas' => 1, 'neto' => '116.00', 'utilidad' => '66.00'])
         ->and($filas['Beto'])->toMatchArray(['ventas' => 1, 'neto' => '100.00', 'utilidad' => '60.00']);
 });
 

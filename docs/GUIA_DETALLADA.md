@@ -56,8 +56,8 @@ Haz estos pasos en orden:
 - **Clave principal:** el código de barras (puedes escanearlo en el campo o, en teléfono y tableta, con el botón de la **cámara**: lee un código, lo escribe y regresa al formulario). No se puede repetir.
 - **Claves alternas:** otros códigos del mismo artículo (por ejemplo otra presentación). Escribe cada uno y presiona Enter, o usa el botón de la cámara. Tampoco se pueden repetir con ninguna otra clave del sistema.
 - **Departamento y unidad de medida.**
-- **Orden recomendado:** elige primero el IVA (viene en 16 %), después escribe costo y precio. Ejemplo: costo $20 con margen 35 % da $27.00 con IVA 0 % y $31.32 con IVA 16 %, porque el precio de venta incluye el impuesto.
-- **Costo, margen y precio.** Los tres están enlazados: si cambias el costo o el margen, el sistema sugiere el precio; si cambias el precio, calcula el margen. El margen es la utilidad sobre el costo, calculada con el precio sin impuestos.
+- **Orden recomendado:** elige primero el IVA (viene en 16 %), después escribe costo y precio. Ejemplo: costo $20 con margen 35 % sobre la venta da $30.77 con IVA 0 % ($20 ÷ 0.65) y $35.69 con IVA 16 %, porque el precio de venta incluye el impuesto.
+- **Costo, margen y precio.** Los tres están enlazados: si cambias el costo o el margen, el sistema sugiere el precio; si cambias el precio, calcula el margen. El margen es la utilidad **sobre la venta**: (precio sin impuestos − costo) ÷ precio sin impuestos, el mismo que usan los reportes (decisión 96). Con costo $28 y precio $32 sin IVA es 12.5 %; con IVA 16 % el precio sin impuestos es $27.59, por debajo del costo, y el margen sale −1.50 %. Un margen de 100 % o más no tiene precio posible.
 - **IVA e IEPS.** Un artículo lleva como máximo un IVA y puede llevar IEPS.
 - **Precios 2 y 3 (mayoreo):** opcionales; se usan con clientes que tengan esa lista de precios.
 - **Proveedor principal:** opcional. Sirve para armar la sugerencia de compra por proveedor. Si el proveedor ya se desactivó, sigue apareciendo en el artículo para no quitárselo sin querer.
@@ -285,7 +285,7 @@ Todas las pantallas funcionan en teléfono y en computadora. Para **instalarlo c
 - **Mínimo:** cantidad por debajo de la cual el artículo se considera por reabastecer.
 - **Cobertura:** días que dura la existencia al ritmo de venta; la sugerencia de compra busca cubrir 15 por defecto.
 - **Costo promedio / último costo:** dos formas de saber cuánto te cuesta un artículo.
-- **Margen:** cuánto ganas sobre el costo, en porcentaje.
+- **Margen:** qué parte del precio de venta (sin impuestos) es ganancia, en porcentaje.
 - **Utilidad bruta:** lo que ganas antes de gastos (renta, sueldos, luz).
 - **Granel:** artículo que se vende por peso o medida.
 - **Ticket:** comprobante de la venta.

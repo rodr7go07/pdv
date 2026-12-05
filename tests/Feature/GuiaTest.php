@@ -46,6 +46,7 @@ it('la guía explica las funciones de escaneo, foto, compra sugerida e instalaci
     'instalar' => 'Instálalo como una app',
     'roles' => 'Nuevo rol',
     'autorización' => 'Pedir autorización para cancelar',
+    'margen sobre la venta' => 'Margen sobre la venta (%)',
     'sin internet' => 'Si se va el internet mientras vendes',
     'ticket provisional' => 'ticket provisional',
     'cierre con ventas guardadas' => 'No cierres tu turno mientras haya ventas guardadas sin enviar',

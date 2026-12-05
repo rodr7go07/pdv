@@ -139,14 +139,21 @@ it('mantiene enlazados costo, margen y precio', function () {
         ->set('form.iva_id', (string) $iva->id)
         ->set('form.costo', '100')
         ->set('form.margen', '30')
-        ->assertSet('form.precio_1', '150.80')
+        ->assertSet('form.precio_1', '165.71') // 100 ÷ 0.70 = 142.86 sin IVA; × 1.16
         // Si el usuario cambia el precio, el margen se recalcula
         ->set('form.precio_1', '174')
-        ->assertSet('form.margen', '50.00')
+        ->assertSet('form.margen', '33.33') // 174 ÷ 1.16 = 150 sin IVA; (150 − 100) ÷ 150
         // Si cambia el IVA, el precio se conserva y cambia el margen
         ->set('form.iva_id', '')
         ->assertSet('form.precio_1', '174')
-        ->assertSet('form.margen', '74.00');
+        ->assertSet('form.margen', '42.53'); // (174 − 100) ÷ 174
+});
+
+it('un margen de 100 % o más no cambia el precio y avisa', function () {
+    Volt::actingAs($this->admin)->test('pages.articulos.formulario')
+        ->set('form.costo', '100')->set('form.precio_1', '150')
+        ->set('form.margen', '100')
+        ->assertSet('form.precio_1', '150')->assertHasErrors('form.margen');
 });
 
 it('sin permiso de precios no se cambian costo ni precios', function () {

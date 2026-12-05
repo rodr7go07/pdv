@@ -122,14 +122,30 @@ new #[Layout('layouts.app')] class extends Component
 
         match ($nombre) {
             'form.costo' => $numero($f->margen) && $numero($f->costo)
-                ? $f->precio_1 = CalculadoraPrecios::precioDesdeMargen($f->costo, $f->margen, $this->tasaActual())
+                ? $this->sugerirPrecio()
                 : $this->recalcularMargen(),
             'form.margen' => $numero($f->margen) && $numero($f->costo)
-                ? $f->precio_1 = CalculadoraPrecios::precioDesdeMargen($f->costo, $f->margen, $this->tasaActual())
+                ? $this->sugerirPrecio()
                 : null,
             'form.precio_1', 'form.iva_id', 'form.ieps' => $this->recalcularMargen(),
             default => null,
         };
+    }
+
+    /** Precio con impuestos que da el margen escrito; con un margen de 100 % o más no hay precio posible y se avisa. */
+    private function sugerirPrecio(): void
+    {
+        $f = $this->form;
+        $this->resetValidation('form.margen');
+        $precio = CalculadoraPrecios::precioDesdeMargen($f->costo, $f->margen, $this->tasaActual());
+
+        if ($precio === null) {
+            $this->addError('form.margen', 'El margen sobre la venta debe ser menor a 100 %.');
+
+            return;
+        }
+
+        $f->precio_1 = $precio;
     }
 
     private function recalcularMargen(): void
@@ -350,8 +366,9 @@ new #[Layout('layouts.app')] class extends Component
                                 <x-input-error :messages="$errors->get('form.costo')" class="mt-1.5" />
                             </div>
                             <div>
-                                <x-input-label for="margen" value="Margen sobre el costo (%)" />
+                                <x-input-label for="margen" value="Margen sobre la venta (%)" />
                                 <x-text-input wire:model.blur="form.margen" id="margen" type="text" inputmode="decimal" class="font-mono" :disabled="! $this->puedePrecios" placeholder="30" />
+                                <x-input-error :messages="$errors->get('form.margen')" class="mt-1.5" />
                             </div>
                             <div>
                                 <x-input-label for="precio_1" value="Precio 1 (al público)" />

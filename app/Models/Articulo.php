@@ -173,7 +173,7 @@ class Articulo extends Model
         return CalculadoraPrecios::precioSinImpuestos((string) $this->{$lista}, $this->tasaImpuestos());
     }
 
-    /** Margen de utilidad sobre el costo, en porcentaje. Nulo si no hay costo. */
+    /** Margen de utilidad sobre la venta (precio sin impuestos), en porcentaje. Nulo si no hay costo o precio. */
     public function margen(): ?string
     {
         return CalculadoraPrecios::margenDesdePrecio((string) $this->costo, (string) $this->precio_1, $this->tasaImpuestos());

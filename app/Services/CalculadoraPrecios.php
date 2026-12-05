@@ -12,7 +12,8 @@ use Brick\Math\RoundingMode;
  * Convenciones del sistema:
  *  - El costo va SIN impuestos.
  *  - Los precios de venta llevan los impuestos INCLUIDOS (precio al público).
- *  - El margen es la utilidad sobre el costo, en porcentaje, usando el precio sin impuestos.
+ *  - El margen es la utilidad sobre la venta, en porcentaje: (precio sin impuestos − costo) ÷ precio sin impuestos.
+ *    Es el mismo margen que muestran los reportes (decisión 96), y por eso nunca llega a 100 %.
  *  - Las tasas se suman (IVA 16 + IEPS 8 = 24%).
  *  - Los precios se redondean a 2 decimales, mitad hacia arriba.
  */
@@ -42,27 +43,34 @@ final class CalculadoraPrecios
             ->dividedBy(self::factorImpuestos($tasaPct), 4, RoundingMode::HalfUp);
     }
 
-    /** Precio de venta con impuestos a partir del costo y el margen deseado. */
-    public static function precioDesdeMargen(string $costo, string $margenPct, string $tasaPct): string
+    /**
+     * Precio de venta con impuestos a partir del costo y el margen deseado sobre la venta:
+     * precio sin impuestos = costo ÷ (1 − margen). Nulo si el margen es 100 % o más (no existe un precio que lo logre).
+     */
+    public static function precioDesdeMargen(string $costo, string $margenPct, string $tasaPct): ?string
     {
-        $base = self::decimal($costo)
-            ->multipliedBy(BigDecimal::one()->plus(self::decimal($margenPct)->dividedBy(100, 10, RoundingMode::HalfUp)));
+        $parteDelCosto = BigDecimal::one()->minus(self::decimal($margenPct)->dividedBy(100, 10, RoundingMode::HalfUp));
 
-        return (string) $base->multipliedBy(self::factorImpuestos($tasaPct))->toScale(2, RoundingMode::HalfUp);
-    }
-
-    /** Margen sobre el costo a partir del precio con impuestos. Nulo si el costo es cero. */
-    public static function margenDesdePrecio(string $costo, string $precio, string $tasaPct): ?string
-    {
-        $costo = self::decimal($costo);
-
-        if ($costo->isLessThanOrEqualTo(0)) {
+        if ($parteDelCosto->isLessThanOrEqualTo(0)) {
             return null;
         }
 
+        $neto = self::decimal($costo)->dividedBy($parteDelCosto, 10, RoundingMode::HalfUp);
+
+        return (string) $neto->multipliedBy(self::factorImpuestos($tasaPct))->toScale(2, RoundingMode::HalfUp);
+    }
+
+    /** Margen sobre la venta a partir del precio con impuestos. Nulo si no hay costo o el precio es cero. */
+    public static function margenDesdePrecio(string $costo, string $precio, string $tasaPct): ?string
+    {
+        $costo = self::decimal($costo);
         $neto = self::decimal($precio)->dividedBy(self::factorImpuestos($tasaPct), 10, RoundingMode::HalfUp);
 
-        return (string) $neto->minus($costo)->dividedBy($costo, 10, RoundingMode::HalfUp)
+        if ($costo->isLessThanOrEqualTo(0) || $neto->isLessThanOrEqualTo(0)) {
+            return null;
+        }
+
+        return (string) $neto->minus($costo)->dividedBy($neto, 10, RoundingMode::HalfUp)
             ->multipliedBy(100)
             ->toScale(2, RoundingMode::HalfUp);
     }

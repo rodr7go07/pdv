@@ -88,29 +88,6 @@ new #[Layout('layouts.app')] class extends Component
         return auth()->user()->can('articulos.editar_precio');
     }
 
-    /** Suma de las tasas de los impuestos elegidos, en porcentaje. */
-    public function tasaActual(): string
-    {
-        $ids = array_filter([$this->form->iva_id, ...$this->form->ieps]);
-
-        if ($ids === []) {
-            return '0';
-        }
-
-        return CalculadoraPrecios::sumarTasas(
-            Impuesto::query()->whereIn('id', $ids)->get()->map(fn (Impuesto $i) => $i->tasaAplicable())->all(),
-        );
-    }
-
-    public function precioSinImpuestos(): ?string
-    {
-        if ($this->form->precio_1 === '' || ! is_numeric($this->form->precio_1)) {
-            return null;
-        }
-
-        return CalculadoraPrecios::precioSinImpuestos($this->form->precio_1, $this->tasaActual());
-    }
-
     /**
      * Costo, margen y precio se mantienen enlazados: lo último que se edita manda
      * y el resto se sugiere (el usuario siempre puede corregirlo).
@@ -127,7 +104,7 @@ new #[Layout('layouts.app')] class extends Component
             'form.margen' => $numero($f->margen) && $numero($f->costo)
                 ? $this->sugerirPrecio()
                 : null,
-            'form.precio_1', 'form.iva_id', 'form.ieps' => $this->recalcularMargen(),
+            'form.precio_1' => $this->recalcularMargen(),
             default => null,
         };
     }
@@ -137,7 +114,7 @@ new #[Layout('layouts.app')] class extends Component
     {
         $f = $this->form;
         $this->resetValidation('form.margen');
-        $precio = CalculadoraPrecios::precioDesdeMargen($f->costo, $f->margen, $this->tasaActual());
+        $precio = CalculadoraPrecios::precioDesdeMargen($f->costo, $f->margen);
 
         if ($precio === null) {
             $this->addError('form.margen', 'El margen sobre la venta debe ser menor a 100 %.');
@@ -153,7 +130,7 @@ new #[Layout('layouts.app')] class extends Component
         $f = $this->form;
 
         $f->margen = $f->costo !== '' && is_numeric($f->costo) && is_numeric($f->precio_1)
-            ? (string) (CalculadoraPrecios::margenDesdePrecio($f->costo, $f->precio_1, $this->tasaActual()) ?? '')
+            ? (string) (CalculadoraPrecios::margenDesdePrecio($f->costo, $f->precio_1) ?? '')
             : '';
     }
 
@@ -350,7 +327,7 @@ new #[Layout('layouts.app')] class extends Component
                 </x-card>
 
                 {{-- Precios --}}
-                <x-card titulo="Costo y precios" descripcion="Los precios de venta ya incluyen los impuestos. El costo va sin impuestos.">
+                <x-card titulo="Costo y precios" descripcion="El costo y los precios de venta llevan los impuestos incluidos: el costo es lo que pagas con IVA y el precio, lo que paga el cliente.">
                     @if (! $this->puedePrecios)
                         <p class="mb-4 flex items-start gap-2 rounded-lg bg-etiqueta/25 px-3 py-2.5 text-sm text-amber-900">
                             <x-phosphor-lock-bold class="mt-0.5 size-4 shrink-0" />
@@ -361,7 +338,7 @@ new #[Layout('layouts.app')] class extends Component
                     <div class="space-y-5">
                         <div class="grid gap-5 sm:grid-cols-3">
                             <div>
-                                <x-input-label for="costo" value="Costo (sin impuestos)" />
+                                <x-input-label for="costo" value="Costo (con impuestos)" />
                                 <x-text-input wire:model.blur="form.costo" id="costo" type="text" inputmode="decimal" class="font-mono" :disabled="! $this->puedePrecios" placeholder="0.00" />
                                 <x-input-error :messages="$errors->get('form.costo')" class="mt-1.5" />
                             </div>
@@ -376,13 +353,6 @@ new #[Layout('layouts.app')] class extends Component
                                 <x-input-error :messages="$errors->get('form.precio_1')" class="mt-1.5" />
                             </div>
                         </div>
-
-                        @if ($this->precioSinImpuestos() !== null)
-                            <p class="text-sm text-anil-700">
-                                Sin impuestos el precio 1 queda en
-                                <strong class="font-mono text-anil-900">${{ number_format((float) $this->precioSinImpuestos(), 2) }}</strong>.
-                            </p>
-                        @endif
 
                         <div class="grid gap-5 sm:grid-cols-2">
                             <div>

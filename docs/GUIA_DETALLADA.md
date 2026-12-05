@@ -27,7 +27,7 @@ Estos tres son los roles **de fábrica**. Desde *Roles* (menú → Administraci�
 
 **Nada se borra.** Las ventas y las compras se *cancelan* (con motivo, usuario y fecha), los catálogos se *desactivan*. Así el historial siempre cuadra.
 
-**Dinero.** Los precios de venta *ya incluyen impuestos*. El costo se captura *sin impuestos*.
+**Dinero.** Los precios de venta *ya incluyen impuestos* y el costo también se captura *con impuestos incluidos* (lo que se paga al proveedor): la tienda no factura y no recupera el IVA (decisión 97).
 
 ---
 
@@ -56,8 +56,8 @@ Haz estos pasos en orden:
 - **Clave principal:** el código de barras (puedes escanearlo en el campo o, en teléfono y tableta, con el botón de la **cámara**: lee un código, lo escribe y regresa al formulario). No se puede repetir.
 - **Claves alternas:** otros códigos del mismo artículo (por ejemplo otra presentación). Escribe cada uno y presiona Enter, o usa el botón de la cámara. Tampoco se pueden repetir con ninguna otra clave del sistema.
 - **Departamento y unidad de medida.**
-- **Orden recomendado:** elige primero el IVA (viene en 16 %), después escribe costo y precio. Ejemplo: costo $20 con margen 35 % sobre la venta da $30.77 con IVA 0 % ($20 ÷ 0.65) y $35.69 con IVA 16 %, porque el precio de venta incluye el impuesto.
-- **Costo, margen y precio.** Los tres están enlazados: si cambias el costo o el margen, el sistema sugiere el precio; si cambias el precio, calcula el margen. El margen es la utilidad **sobre la venta**: (precio sin impuestos − costo) ÷ precio sin impuestos, el mismo que usan los reportes (decisión 96). Con costo $28 y precio $32 sin IVA es 12.5 %; con IVA 16 % el precio sin impuestos es $27.59, por debajo del costo, y el margen sale −1.50 %. Un margen de 100 % o más no tiene precio posible.
+- **Orden recomendado:** elige primero el IVA (viene en 16 %), después escribe costo y precio. Ejemplo: costo $20 (con IVA) con margen 35 % sobre la venta da un precio de $30.77 ($20 ÷ 0.65); el IVA elegido no cambia esa cuenta.
+- **Costo, margen y precio.** Los tres están enlazados: si cambias el costo o el margen, el sistema sugiere el precio; si cambias el precio, calcula el margen. El margen es la utilidad **sobre la venta**: (precio − costo) ÷ precio, con costo y precio con impuestos incluidos y sin quitar ningún impuesto; es el mismo que usan los reportes (decisiones 96 y 97). Con costo $28 y precio $32 es (32 − 28) ÷ 32 = 12.5 %. Un margen de 100 % o más no tiene precio posible. Un costo capturado sin IVA daría un margen inflado: hay que capturar lo que de verdad se paga.
 - **IVA e IEPS.** Un artículo lleva como máximo un IVA y puede llevar IEPS.
 - **Precios 2 y 3 (mayoreo):** opcionales; se usan con clientes que tengan esa lista de precios.
 - **Proveedor principal:** opcional. Sirve para armar la sugerencia de compra por proveedor. Si el proveedor ya se desactivó, sigue apareciendo en el artículo para no quitárselo sin querer.
@@ -173,7 +173,7 @@ Con el **teléfono acostado** (horizontal) la venta pone el resumen y los botone
 Las tarjetas de *Inventario* filtran (todos, bajo el mínimo, agotados); la elegida se marca con orilla del color de acento, «Filtrando» y `aria-pressed`. Las casillas marcan artículos (se conservan al cambiar de página o filtro; *Marcar todos los de este filtro* agrega todas las páginas, máximo 300). **Imprimir existencias** usa `ListaExistencias` (decisión 83): descripción, clave, existencia con unidad, «Contado:____», mínimo/máximo y AGOTADO/BAJO MIN, total de artículos, «Revisó» y renglones para notas, al ancho del papel de la caja del turno (o de la primera caja activa; 58 mm si no hay). Sale por Bluetooth directo o RawBT si están activos en el aparato (`pdv-imprime-bt`, `pdv-imprime-rawbt`; ESC/POS de `/inventario/existencias/escpos?ids=`) o por el navegador (`/inventario/existencias/imprimir?ids=`). Requiere `inventario.ver`.
 
 ### Compras
-*Compras → Nueva compra:* elige proveedor, factura y fecha; escanea la mercancía y captura cantidad y costo (sin impuestos). Al registrar: sube la existencia, se guarda el último costo y el costo promedio, y se actualiza el costo vigente según el método elegido en Configuración. Si te equivocas, *Cancelar compra* (con motivo) regresa las existencias.
+*Compras → Nueva compra:* elige proveedor, factura y fecha; escanea la mercancía y captura cantidad y costo (con impuestos incluidos). Al registrar: sube la existencia, se guarda el último costo y el costo promedio, y se actualiza el costo vigente según el método elegido en Configuración. Si te equivocas, *Cancelar compra* (con motivo) regresa las existencias.
 
 ### Sugerencia de compra
 *Compras → Sugerencia de compra* (requiere `compras.ver`; **Crear compra** requiere `compras.registrar`). Por cada artículo activo con inventario calcula:
@@ -231,7 +231,7 @@ En teléfono y tableta hay un botón de **cámara** junto a estos campos. Lee **
 
 *Reportes* (Administrador y Encargado): resumen, por periodo (día, semana, mes), por departamento, por artículo, por vendedor, por forma de pago y valor del inventario. Todos se pueden **exportar a Excel**. **Qué significa cada columna:** en la pantalla de Reportes, cada reporte lleva a su costado (debajo en pantallas menores de 1280 px) una tabla pequeña *Columna / Significado* (`<x-glosario-columnas>`). En cada archivo de Excel, a la derecha de la tabla y separado por una columna vacía, va la misma explicación como tabla con bordes (en el resumen, de cada concepto); lo mismo en el Excel de la *Sugerencia de compra*. Los textos viven en `App\Exports\DescripcionesReporte` (`para()` y `sugerenciaCompra()` para Excel, `pantalla()` para la pantalla): si se agrega una columna a un reporte, hay que agregar su descripción ahí (las pruebas de Excel lo exigen). El archivo se llama `reporte-<nombre del reporte>-<desde>-a-<hasta>.xlsx` (por ejemplo `reporte-por-articulo-2026-10-01-a-2026-10-25.xlsx`). La columna de **clave** del reporte por artículo y de la sugerencia siempre va como **texto**, y en cualquier columna las cifras de 11 o más dígitos o con cero inicial también, para que Excel no las muestre como `7.5E+12`, `1E5` ni les quite los ceros; un texto que empiece con `=`, `+`, `-` o `@` queda como texto (no se ejecuta como fórmula). El reporte por artículo exporta todos los artículos del periodo.
 
-- **Utilidad bruta** = precio de venta sin impuestos − costo del artículo *al momento de vender*. Si después cambia el costo, las ventas pasadas no se alteran.
+- **Utilidad bruta** = lo vendido (con impuestos, ya sin devoluciones) − costo del artículo (con impuestos) *al momento de vender*. Si después cambia el costo, las ventas pasadas no se alteran.
 - Las **devoluciones** se restan en el periodo de la venta original.
 - El **tablero** (Inicio) muestra lo de hoy contra ayer, los últimos 7 días, lo más vendido, lo que hay que reabastecer, las cajas abiertas y lo que te deben.
 
@@ -271,7 +271,7 @@ Todas las pantallas funcionan en teléfono y en computadora. Para **instalarlo c
 - **Mínimo:** cantidad por debajo de la cual el artículo se considera por reabastecer.
 - **Cobertura:** días que dura la existencia al ritmo de venta; la sugerencia de compra busca cubrir 15 por defecto.
 - **Costo promedio / último costo:** dos formas de saber cuánto te cuesta un artículo.
-- **Margen:** qué parte del precio de venta (sin impuestos) es ganancia, en porcentaje.
+- **Margen:** qué parte del precio de venta es ganancia, en porcentaje: (precio − costo) ÷ precio.
 - **Utilidad bruta:** lo que ganas antes de gastos (renta, sueldos, luz).
 - **Granel:** artículo que se vende por peso o medida.
 - **Ticket:** comprobante de la venta.

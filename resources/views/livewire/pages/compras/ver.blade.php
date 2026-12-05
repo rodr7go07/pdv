@@ -100,7 +100,7 @@ new #[Layout('layouts.app')] class extends Component
                 </tbody>
                 <tfoot>
                     <tr class="border-t-2 border-anil-100">
-                        <td colspan="3" class="px-5 py-3 text-right font-extrabold">Total (sin impuestos)</td>
+                        <td colspan="3" class="px-5 py-3 text-right font-extrabold">Total</td>
                         <td class="whitespace-nowrap px-5 py-3 text-right font-display text-lg font-extrabold">${{ number_format((float) $compra->total, 2) }}</td>
                     </tr>
                 </tfoot>

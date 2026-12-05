@@ -15,8 +15,8 @@ final class DescripcionesReporte
         'Devuelto' => 'Dinero que se regresó a clientes por devoluciones de esas ventas.',
         'Neto' => 'Vendido menos Devuelto: lo que realmente quedó de la venta.',
         'Costo' => 'Lo que costó la mercancía vendida (al costo del día de la venta), sin la que se devolvió.',
-        'Utilidad' => 'Lo que ganaste en los productos: venta sin impuestos menos Costo. Todavía no restas renta, luz ni sueldos.',
-        'Margen %' => 'Utilidad entre la venta sin impuestos, por 100. Qué parte de cada peso vendido es ganancia.',
+        'Utilidad' => 'Lo que ganaste en los productos: Neto (con impuestos) menos Costo. Todavía no restas renta, luz ni sueldos.',
+        'Margen %' => 'Utilidad entre Neto, por 100. Qué parte de cada peso vendido es ganancia.',
     ];
 
     /** @return array<string, string> columna => significado */
